@@ -32,6 +32,7 @@ import {
 } from "../components/ui";
 import { SectionHeader } from "../components/SectionHeader";
 import type { WeightLog } from "../types";
+import { localDay } from "../utils/day";
 
 const RANGES = [7, 30, 90] as const;
 
@@ -47,7 +48,7 @@ export default function WeightSection() {
   const [editing, setEditing] = useState(false);
   const [weight, setWeight] = useState("");
   const [notes, setNotes] = useState("");
-  const [logDate, setLogDate] = useState(() => new Date().toISOString().slice(0, 10)); // today as YYYY-MM-DD
+  const [logDate, setLogDate] = useState(() => localDay()); // bugün, yerel
 
   const s = stats.data;
   const fmt = (n: number | null | undefined, unit = " kg") =>
@@ -68,10 +69,8 @@ export default function WeightSection() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!weight) return;
-    // build ISO date from the date picker value (local time → UTC midnight)
-    const ts = new Date(logDate + "T00:00:00").toISOString();
     logWeight.mutate(
-      { weightKg: Number(weight), notes: notes || null, loggedAt: ts },
+      { weightKg: Number(weight), notes: notes || null, loggedAt: logDate },
       {
         onSuccess: () => {
           toast.success("Kilo kaydedildi");
@@ -257,7 +256,7 @@ export default function WeightSection() {
                 onClick={() => {
                   setWeight(String(todayLog.data!.weightKg));
                   setNotes(todayLog.data!.notes ?? "");
-                  setLogDate(new Date(todayLog.data!.loggedAt).toISOString().slice(0, 10));
+                  setLogDate(localDay(new Date(todayLog.data!.loggedAt)));
                   setEditing(true);
                 }}
               >
@@ -296,7 +295,7 @@ export default function WeightSection() {
                     setEditing(false);
                     setWeight("");
                     setNotes("");
-                    setLogDate(new Date().toISOString().slice(0, 10));
+                    setLogDate(localDay());
                   }}
                   className="text-xs text-neutral-400 hover:text-white"
                 >

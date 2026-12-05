@@ -100,6 +100,18 @@ public static class DataRules
         }
     }
 
+    /// <summary>
+    /// İstemcinin yolladığı tarihten kullanıcının gününü çıkarır. "...Z" ile gelen değer UTC olarak okunur;
+    /// doğrudan <c>.Date</c> almak Türkiye'de yerel gece yarısını (önceki gün 21:00Z) bir önceki güne yazıyordu.
+    /// Konteynerin saat dilimi kullanıcınınki (Europe/Istanbul), o yüzden önce yerel saate çevrilir.
+    /// </summary>
+    public static DateTime LocalDay(DateTime? value) => value switch
+    {
+        null => DateTime.Now.Date,
+        { Kind: DateTimeKind.Utc } v => v.ToLocalTime().Date,
+        { } v => v.Date,
+    };
+
     /// <summary>Sorgu parametresindeki gün: makul pencerenin dışındaysa null (çağıran 400 döner).</summary>
     public static bool InWindow(DateTime day) =>
         day >= DateTime.Now.Date.AddDays(-MaxDaysBack) && day <= DateTime.Now.Date.AddDays(1);

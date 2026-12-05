@@ -10,6 +10,7 @@ import { Button, Card, EmptyState, IconButton, Input, ListSkeleton, SectionTitle
 import { SectionHeader } from "../components/SectionHeader";
 import WeightSection from "./WeightSection";
 import type { BodyMeasurement, MeasurementKey } from "../types";
+import { localDay } from "../utils/day";
 
 /*
   Vücut takibi: boy · kilo · vücut ölçüleri tek sayfada.
@@ -30,10 +31,7 @@ const METRICS: { key: MeasurementKey; label: string; unit: string }[] = [
 
 const n1 = (v: number) => v.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
 const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${n1(Math.abs(v))}`;
-const todayStr = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+const todayStr = () => localDay();
 const dayOf = (iso: string) => iso.slice(0, 10);
 
 export default function BodySection() {

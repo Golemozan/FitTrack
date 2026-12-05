@@ -19,7 +19,7 @@ public class WeightController : ControllerBase
     [HttpPost("log")]
     public async Task<ActionResult<WeightLog>> Log(LogWeightRequest req)
     {
-        var targetDay = (req.LoggedAt ?? DateTime.Now).Date;
+        var targetDay = DataRules.LocalDay(req.LoggedAt);
         if (!DataRules.InWindow(targetDay)) return BadRequest(new { error = "Tarih geçersiz: gelecek ya da çok eski bir gün olamaz." });
         var existing = await _db.WeightLogs
             .FirstOrDefaultAsync(w => w.LoggedAt >= targetDay && w.LoggedAt < targetDay.AddDays(1));

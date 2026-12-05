@@ -17,7 +17,7 @@ public class MeasurementsController : ControllerBase
     public async Task<ActionResult<BodyMeasurement>> Log(LogMeasurementRequest req)
     {
         if (req.IsEmpty) return BadRequest(new { error = "En az bir ölçü gir." });
-        var day = (req.LoggedAt ?? DateTime.Now).Date;
+        var day = DataRules.LocalDay(req.LoggedAt);
         if (!DataRules.InWindow(day)) return BadRequest(new { error = "Tarih geçersiz: gelecek ya da çok eski bir gün olamaz." });
 
         var row = await _db.BodyMeasurements.FirstOrDefaultAsync(m => m.LoggedAt >= day && m.LoggedAt < day.AddDays(1));
