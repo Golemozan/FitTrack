@@ -244,6 +244,8 @@ export interface Habit {
   icon: HabitIcon;
   target: number;
   unit: string | null;
+  /** Bir birimin hacmi (ml) — su için bardak boyu. */
+  amountMl: number | null;
   sortOrder: number;
   count: number;
 }
@@ -253,6 +255,7 @@ export interface HabitRequest {
   icon: HabitIcon;
   target: number;
   unit: string | null;
+  amountMl?: number | null;
 }
 
 // ---- Antrenman şablonları ----
@@ -295,6 +298,7 @@ export interface PeriodStats {
   checkIns: number;
   habitRate: number | null;
   avgWater: number | null;
+  avgWaterMl: number | null;
 }
 
 export interface WeeklySummary {

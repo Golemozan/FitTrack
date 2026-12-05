@@ -69,6 +69,7 @@ public static class SchemaUpgrade
                 "Icon" TEXT NOT NULL,
                 "Target" INTEGER NOT NULL,
                 "Unit" TEXT NULL,
+                "AmountMl" INTEGER NULL,
                 "SortOrder" INTEGER NOT NULL,
                 "IsArchived" INTEGER NOT NULL,
                 "CreatedAt" TEXT NOT NULL
@@ -146,6 +147,9 @@ public static class SchemaUpgrade
 
         if (!HasColumn(db, "Exercises", "CreatedAt"))
             db.Database.ExecuteSqlRaw("ALTER TABLE \"Exercises\" ADD COLUMN \"CreatedAt\" TEXT NULL;");
+
+        if (!HasColumn(db, "Habits", "AmountMl"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE \"Habits\" ADD COLUMN \"AmountMl\" INTEGER NULL;");
 
         if (!HasColumn(db, "Users", "LastFailedLoginAt"))
             db.Database.ExecuteSqlRaw("ALTER TABLE \"Users\" ADD COLUMN \"LastFailedLoginAt\" TEXT NULL;");

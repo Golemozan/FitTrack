@@ -18,6 +18,8 @@ public class Habit : IUserOwned
     public int Target { get; set; } = 1;
     /// <summary>Sayacın birimi: "bardak", "dk". Tik kutusunda boş.</summary>
     public string? Unit { get; set; }
+    /// <summary>Bir birimin hacmi (ml): su için bardak boyu. Boşsa su 200 ml sayılır.</summary>
+    public int? AmountMl { get; set; }
     public int SortOrder { get; set; }
     public bool IsArchived { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -43,6 +45,7 @@ public class HabitToday
     public string Icon { get; set; } = "check";
     public int Target { get; set; }
     public string? Unit { get; set; }
+    public int? AmountMl { get; set; }
     public int SortOrder { get; set; }
     public int Count { get; set; }
 }
@@ -53,6 +56,7 @@ public class HabitRequest
     public string Icon { get; set; } = "check";
     public int Target { get; set; } = 1;
     public string? Unit { get; set; }
+    public int? AmountMl { get; set; }
 }
 
 public class HabitLogRequest

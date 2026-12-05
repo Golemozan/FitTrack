@@ -16,6 +16,8 @@ public class HabitsController : ControllerBase
 {
     public static readonly HashSet<string> Icons = new() { "water", "pill", "steps", "stretch", "sleep", "book", "apple", "check" };
     private const int MaxActive = 12;
+    /// <summary>Bardak boyu girilmemiş su alışkanlığı için varsayılan (su bardağı).</summary>
+    public const int DefaultGlassMl = 200;
     private static readonly TimeSpan MaxBackdate = TimeSpan.FromDays(7);
 
     private readonly AppDbContext _db;
@@ -36,7 +38,7 @@ public class HabitsController : ControllerBase
 
         return habits.Select(h => new HabitToday
         {
-            Id = h.Id, Name = h.Name, Icon = h.Icon, Target = h.Target, Unit = h.Unit, SortOrder = h.SortOrder,
+            Id = h.Id, Name = h.Name, Icon = h.Icon, Target = h.Target, Unit = h.Unit, AmountMl = h.AmountMl, SortOrder = h.SortOrder,
             Count = counts.GetValueOrDefault(h.Id),
         }).ToList();
     }
@@ -54,6 +56,7 @@ public class HabitsController : ControllerBase
         {
             Id = Guid.NewGuid(), Name = req.Name.Trim(), Icon = req.Icon, Target = req.Target,
             Unit = string.IsNullOrWhiteSpace(req.Unit) ? null : req.Unit.Trim(),
+            AmountMl = req.AmountMl,
             SortOrder = order + 1, CreatedAt = DateTime.Now,
         };
         _db.Habits.Add(habit);
@@ -72,6 +75,7 @@ public class HabitsController : ControllerBase
         habit.Icon = req.Icon;
         habit.Target = req.Target;
         habit.Unit = string.IsNullOrWhiteSpace(req.Unit) ? null : req.Unit.Trim();
+        habit.AmountMl = req.AmountMl;
         await _db.SaveChangesAsync(ct);
         return Ok(habit);
     }
@@ -110,7 +114,7 @@ public class HabitsController : ControllerBase
 
         return Ok(new HabitToday
         {
-            Id = habit.Id, Name = habit.Name, Icon = habit.Icon, Target = habit.Target, Unit = habit.Unit,
+            Id = habit.Id, Name = habit.Name, Icon = habit.Icon, Target = habit.Target, Unit = habit.Unit, AmountMl = habit.AmountMl,
             SortOrder = habit.SortOrder, Count = log.Count,
         });
     }
@@ -123,7 +127,7 @@ public class HabitsController : ControllerBase
         if (await _db.Habits.AnyAsync(ct)) return; // kilidi bekleyen ikinci istek: ilki zaten oluşturdu
         _db.Habits.Add(new Habit
         {
-            Id = Guid.NewGuid(), Name = "Su", Icon = "water", Target = 8, Unit = "bardak", SortOrder = 0, CreatedAt = DateTime.Now,
+            Id = Guid.NewGuid(), Name = "Su", Icon = "water", Target = 8, Unit = "bardak", AmountMl = DefaultGlassMl, SortOrder = 0, CreatedAt = DateTime.Now,
         });
         await _db.SaveChangesAsync(ct);
     }
@@ -135,6 +139,7 @@ public class HabitsController : ControllerBase
         if (!Icons.Contains(req.Icon)) return "Geçersiz ikon.";
         if (req.Target is < 1 or > 50) return "Hedef 1-50 arasında olmalı.";
         if (req.Unit is { Length: > 15 }) return "Birim en fazla 15 karakter olabilir.";
+        if (req.AmountMl is < 50 or > 2000) return "Bardak boyu 50-2000 ml arasında olmalı.";
         return null;
     }
 }

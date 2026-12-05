@@ -6,6 +6,7 @@ import { useWeeklySummary } from "../hooks/useHabits";
 import { useSession } from "../hooks/useSession";
 import type { PeriodStats, WeeklySummary as Summary } from "../types";
 import { HABIT_ICONS } from "./Habits";
+import { liters } from "../utils/water";
 import { EmptyState, Skeleton } from "./ui";
 
 /* Haftalık özet: son 7 gün, önceki 7 günle yan yana. Sayılar sunucudan; kayıt yoksa "—", sıfır gibi
@@ -52,7 +53,7 @@ function SummaryBody({ s }: { s: Summary }) {
     { icon: Target, tone: "bg-pro text-navy", label: "Protein hedefi", value: `${t.proteinGoalDays} / 7`, sub: t.mealDays ? `Ort. ${fmt(t.avgProtein)} g` : "Öğün kaydı yok" },
     { icon: Scale, tone: "bg-flow text-navy", label: "Kilo", value: t.weightChange == null ? "—" : `${t.weightChange > 0 ? "+" : t.weightChange < 0 ? "−" : "±"}${Math.abs(t.weightChange).toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kg`, sub: t.weightEnd != null ? `Son: ${fmt(t.weightEnd, 1)} kg` : "Tartı yok" },
     { icon: Smile, tone: "bg-lav text-navy", label: "Ruh hali", value: t.avgMood == null ? "—" : `${fmt(t.avgMood, 1)} / 5`, sub: t.checkIns ? `${t.checkIns} kayıt` : "Kayıt yok" },
-    { icon: Droplets, tone: "bg-flow text-navy", label: "Su", value: t.avgWater == null ? "—" : `${fmt(t.avgWater, 1)}`, sub: "bardak / gün ort." },
+    { icon: Droplets, tone: "bg-flow text-navy", label: "Su", value: t.avgWaterMl == null ? "—" : liters(t.avgWaterMl), sub: t.avgWater == null ? "Günlük ortalama" : `${fmt(t.avgWater, 1)} bardak / gün ort.` },
     { icon: Check, tone: "bg-accent text-accentink", label: "Alışkanlık", value: t.habitRate == null ? "—" : `%${fmt(t.habitRate * 100)}`, sub: t.habitRate == null || p.habitRate == null ? "Tamamlama oranı" : delta(Math.round(t.habitRate * 100), Math.round(p.habitRate * 100), " puan") },
   ];
 

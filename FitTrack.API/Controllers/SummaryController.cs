@@ -11,7 +11,7 @@ public record PeriodStats(
     int Workouts, int CompletedSets, double VolumeKg,
     double? WeightStart, double? WeightEnd, double? WeightChange,
     double? AvgMood, double? AvgEnergy, int CheckIns,
-    double? HabitRate, double? AvgWater);
+    double? HabitRate, double? AvgWater, double? AvgWaterMl);
 
 public record HabitWeek(Guid Id, string Name, string Icon, int Target, string? Unit, int DaysDone, List<int> Counts);
 public record DayStrip(DateTime Date, double Calories, int Meals, bool Workout, double? Mood);
@@ -90,8 +90,12 @@ public class SummaryController : ControllerBase
                 habitRate = slots > 0 ? Math.Round(sum / slots, 3) : null;
             }
             var water = habits.FirstOrDefault(h => h.Icon == "water");
-            double? avgWater = water is null ? null
-                : Math.Round(Enumerable.Range(0, (t - f).Days).Average(i => logs.FirstOrDefault(l => l.HabitId == water.Id && l.Day == f.AddDays(i))?.Count ?? 0), 1);
+            double? rawWater = water is null ? null
+                : Enumerable.Range(0, (t - f).Days).Average(i => logs.FirstOrDefault(l => l.HabitId == water.Id && l.Day == f.AddDays(i))?.Count ?? 0);
+            double? avgWater = rawWater is null ? null : Math.Round(rawWater.Value, 1);
+            // Bardak sayısı × bardak boyu (boyu girilmemişse su bardağı, 200 ml).
+            double? avgWaterMl = rawWater is null ? null
+                : Math.Round(rawWater.Value * (water!.AmountMl ?? HabitsController.DefaultGlassMl));
 
             return new PeriodStats(
                 f, t.AddDays(-1),
@@ -108,7 +112,7 @@ public class SummaryController : ControllerBase
                 c.Count > 0 ? Math.Round(c.Average(x => x.Mood), 1) : null,
                 c.Count > 0 ? Math.Round(c.Average(x => x.Energy), 1) : null,
                 c.Count,
-                habitRate, avgWater);
+                habitRate, avgWater, avgWaterMl);
         }
 
         var thisWeek = Stats(from, end);

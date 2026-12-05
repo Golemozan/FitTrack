@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Apple, BedDouble, BookOpen, Check, CheckCheck, Footprints, GlassWater, Minus, Pencil, PersonStanding, Pill, Plus, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useArchiveHabit, useCreateHabit, useHabits, useLogHabit } from "../hooks/useHabits";
+import { useArchiveHabit, useCreateHabit, useHabits, useLogHabit, useUpdateHabit } from "../hooks/useHabits";
 import { useToast } from "../hooks/useToast";
 import type { Habit, HabitIcon } from "../types";
-import { EmptyState, Skeleton } from "./ui";
+import { EmptyState, Segmented, Skeleton } from "./ui";
+import { DEFAULT_GLASS_ML, GLASS_SIZES, glassMl, liters } from "../utils/water";
 
 /* Alışkanlıklar: to-do listesinin fitness hali. Her gün sıfırdan başlar.
    Hedef 1 → tek dokunuşla işaretlenen daire. Hedef > 1 (su) → dokunulabilir hücreler + −/+ . */
@@ -108,6 +109,7 @@ function HabitRow({ habit }: { habit: Habit }) {
   const perCell = habit.target / cells; // hedef 10'dan büyükse her hücre birden fazla birim
   const rising = useRising(habit.count);
   const color = done ? "var(--color-accent)" : HABIT_FILL[habit.icon] ?? "var(--color-flow)";
+  const ml = glassMl(habit);
   return (
     <li className={`rounded-[var(--radius-card)] border border-hair p-3.5 ${done ? "bg-card2/60" : ""}`}>
       <div className="flex items-center gap-3.5">
@@ -116,6 +118,14 @@ function HabitRow({ habit }: { habit: Habit }) {
           <span className="block text-[15px] font-semibold">{habit.name}</span>
           <span className="block text-xs text-neutral-500">
             <span className="num text-neutral-300">{habit.count}</span> / {habit.target} {habit.unit ?? ""}
+            {ml != null && (
+              <>
+                {" · "}
+                <span className="whitespace-nowrap">
+                  <span className="num text-neutral-300">{liters(habit.count * ml)}</span> / {liters(habit.target * ml)}
+                </span>
+              </>
+            )}
             {done && " · tamam"}
           </span>
         </span>
@@ -194,6 +204,7 @@ export function HabitEditor() {
   const habits = useHabits();
   const create = useCreateHabit();
   const archive = useArchiveHabit();
+  const update = useUpdateHabit();
   const toast = useToast();
   const [name, setName] = useState("");
   const [icon, setIcon] = useState<HabitIcon>("pill");
@@ -219,8 +230,8 @@ export function HabitEditor() {
     { name: "10 bin adım", icon: "steps", target: 1 },
     { name: "Esneme", icon: "stretch", target: 1 },
     { name: "8 saat uyku", icon: "sleep", target: 1 },
-    { name: "Su", icon: "water", target: 8, unit: "bardak" },
-  ] as Array<{ name: string; icon: HabitIcon; target: number; unit?: string }>).filter((s) => !(habits.data ?? []).some((h) => h.name.toLocaleLowerCase("tr") === s.name.toLocaleLowerCase("tr")));
+    { name: "Su", icon: "water", target: 8, unit: "bardak", amountMl: DEFAULT_GLASS_ML },
+  ] as Array<{ name: string; icon: HabitIcon; target: number; unit?: string; amountMl?: number }>).filter((s) => !(habits.data ?? []).some((h) => h.name.toLocaleLowerCase("tr") === s.name.toLocaleLowerCase("tr")));
 
   return (
     <div className="mx-auto max-w-xl">
@@ -230,17 +241,39 @@ export function HabitEditor() {
       <ul className="mt-5 divide-y divide-hair overflow-hidden rounded-[var(--radius-card)] border border-hair">
         {(habits.data ?? []).map((h) => {
           const meta = HABIT_ICONS[h.icon] ?? HABIT_ICONS.check;
+          const ml = glassMl(h);
           return (
-            <li key={h.id} className="flex items-center gap-3 px-3.5 py-3">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${meta.tone}`}><meta.icon size={18} /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold">{h.name}</span>
-                <span className="block text-xs text-neutral-500">{h.target === 1 ? "Günde bir kez" : `Günde ${h.target} ${h.unit ?? ""}`}</span>
-              </span>
-              <button type="button" onClick={() => archive.mutate(h.id)} aria-label={`${h.name} kaldır`}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-danger/10 hover:text-danger">
-                <Trash2 size={17} />
-              </button>
+            <li key={h.id} className="px-3.5 py-3">
+              <div className="flex items-center gap-3">
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${meta.tone}`}><meta.icon size={18} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold">{h.name}</span>
+                  <span className="block text-xs text-neutral-500">
+                    {h.target === 1 ? "Günde bir kez" : `Günde ${h.target} ${h.unit ?? ""}`}
+                    {ml != null && ` · ${liters(h.target * ml)}`}
+                  </span>
+                </span>
+                <button type="button" onClick={() => archive.mutate(h.id)} aria-label={`${h.name} kaldır`}
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-danger/10 hover:text-danger">
+                  <Trash2 size={17} />
+                </button>
+              </div>
+              {h.icon === "water" && ml != null && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pl-[52px]">
+                  <span className="text-xs font-semibold text-neutral-400">Bir {h.unit ?? "bardak"}</span>
+                  <Segmented<number>
+                    size="sm"
+                    value={ml}
+                    onChange={(amountMl) =>
+                      update.mutate(
+                        { id: h.id, body: { name: h.name, icon: h.icon, target: h.target, unit: h.unit, amountMl } },
+                        { onError: () => toast.error("Bardak boyu kaydedilemedi") },
+                      )
+                    }
+                    options={(GLASS_SIZES.includes(ml) ? GLASS_SIZES : [...GLASS_SIZES, ml].sort((x, y) => x - y)).map((v) => ({ value: v, label: `${v} ml` }))}
+                  />
+                </div>
+              )}
             </li>
           );
         })}
@@ -253,7 +286,7 @@ export function HabitEditor() {
           <div className="mt-2 flex flex-wrap gap-2">
             {suggestions.map((s) => (
               <button key={s.name} type="button"
-                onClick={() => create.mutate({ name: s.name, icon: s.icon, target: s.target, unit: s.unit ?? null })}
+                onClick={() => create.mutate({ name: s.name, icon: s.icon, target: s.target, unit: s.unit ?? null, amountMl: s.amountMl ?? null })}
                 className="flex min-h-10 items-center gap-1.5 rounded-full border border-hair px-3.5 text-sm font-medium transition-colors hover:bg-card2">
                 <Plus size={14} /> {s.name}
               </button>

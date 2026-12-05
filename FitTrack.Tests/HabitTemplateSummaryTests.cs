@@ -44,6 +44,27 @@ public class HabitTemplateSummaryTests : IClassFixture<TestApp>
     }
 
     [Fact]
+    public async Task Water_glass_size_defaults_to_200ml_and_drives_liters()
+    {
+        var (a, _, _, _) = await _app.RegisterAsync("Bardak");
+        var water = (await (await a.GetAsync("/api/habits")).JsonAsync())[0];
+        Assert.Equal(200, water.GetProperty("amountMl").GetInt32());
+        var id = water.GetProperty("id").GetString();
+
+        var put = await a.PutAsJsonAsync($"/api/habits/{id}", new { name = "Su", icon = "water", target = 6, unit = "bardak", amountMl = 330 });
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        await a.PutAsJsonAsync($"/api/habits/{id}/log", new { count = 7 });
+        var after = (await (await a.GetAsync("/api/habits")).JsonAsync())[0];
+        Assert.Equal(330, after.GetProperty("amountMl").GetInt32());
+        Assert.Equal(7, after.GetProperty("count").GetInt32());
+        Assert.Equal(330, (await (await a.GetAsync("/api/summary/weekly")).JsonAsync())
+            .GetProperty("thisWeek").GetProperty("avgWaterMl").GetDouble()); // 7 × 330 / 7
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/habits/{id}", new { name = "Su", icon = "water", target = 6, unit = "bardak", amountMl = 10 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/habits/{id}", new { name = "Su", icon = "water", target = 6, unit = "bardak", amountMl = 5000 })).StatusCode);
+    }
+
+    [Fact]
     public async Task Habits_are_private()
     {
         var (a, _, _, _) = await _app.RegisterAsync("A");
@@ -217,6 +238,7 @@ public class HabitTemplateSummaryTests : IClassFixture<TestApp>
         Assert.Equal(81.0, w.GetProperty("weightStart").GetDouble());
         Assert.Equal(-0.8, w.GetProperty("weightChange").GetDouble(), 1);
         Assert.Equal(1.7, w.GetProperty("avgWater").GetDouble(), 1); // (8+4)/7
+        Assert.Equal(343, w.GetProperty("avgWaterMl").GetDouble()); // 12 bardak × 200 ml / 7
         Assert.Equal(0, s.GetProperty("previousWeek").GetProperty("workouts").GetInt32());
         Assert.Equal(7, s.GetProperty("days").GetArrayLength());
         Assert.Equal(1, s.GetProperty("habits")[0].GetProperty("daysDone").GetInt32());
