@@ -20,7 +20,7 @@ public static class SchemaUpgrade
         "MealEntries", "WorkoutSessions", "Exercises", "ExerciseSets", "WeightLogs",
         "UserGoals", "CheckIns", "Profiles", "CoachMessages", "CoachNotes",
         "Habits", "HabitLogs", "WorkoutTemplates", "TemplateExercises", "UserAchievements", "HomeLayouts",
-        "RevokedSessions",
+        "RevokedSessions", "BodyMeasurements",
     };
 
     public static void Run(AppDbContext db)
@@ -130,6 +130,16 @@ public static class SchemaUpgrade
                 "Sid" TEXT NOT NULL CONSTRAINT "PK_RevokedSessions" PRIMARY KEY,
                 "UserId" TEXT NOT NULL,
                 "ExpiresAt" TEXT NOT NULL
+            );
+            """);
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "BodyMeasurements" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_BodyMeasurements" PRIMARY KEY,
+                "UserId" TEXT NOT NULL,
+                "LoggedAt" TEXT NOT NULL,
+                "WaistCm" REAL NULL, "ChestCm" REAL NULL, "HipsCm" REAL NULL, "NeckCm" REAL NULL,
+                "ArmCm" REAL NULL, "ThighCm" REAL NULL, "CalfCm" REAL NULL, "BodyFatPct" REAL NULL,
+                "Notes" TEXT NULL
             );
             """);
         db.Database.ExecuteSqlRaw("DELETE FROM \"RevokedSessions\" WHERE \"ExpiresAt\" < {0};", DateTime.UtcNow);

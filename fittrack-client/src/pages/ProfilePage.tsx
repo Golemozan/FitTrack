@@ -41,7 +41,7 @@ export default function ProfilePage() {
         <ul className="divide-y divide-hair">
           <Row icon={CalendarRange} tone="bg-accent text-accentink" label="Haftalık özet" hint="Son 7 gün, geçen haftayla karşılaştırma" onClick={() => open("weekly")} />
           <Row icon={CheckCheck} tone="bg-flow text-navy" label="Alışkanlıklar" hint="Su, takviye, adım…" onClick={() => open("habits")} />
-          <Row icon={Scale} tone="bg-flow text-navy" label="Kilo takibi" hint="Geçmiş ve grafik" onClick={() => open("weight")} />
+          <Row icon={Scale} tone="bg-flow text-navy" label="Vücut takibi" hint="Boy, kilo, bel ve diğer ölçüler" onClick={() => open("weight")} />
           <Row icon={HeartPulse} tone="bg-lav text-navy" label="Durum geçmişi" hint="Ruh hali, enerji, açlık" onClick={() => open("checkin")} />
           <Row icon={Target} tone="bg-sun text-navy" label="Hedefler ve profil" hint="Kalori, makro, boy" onClick={() => open("goals")} />
           <Row icon={Clock3} tone="bg-lift text-snow" label="Koç geçmişi" onClick={() => open("history")} />

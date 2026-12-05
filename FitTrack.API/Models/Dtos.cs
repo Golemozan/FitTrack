@@ -139,6 +139,25 @@ public class WeightStats
     public DateTime? LastLoggedAt { get; set; }
 }
 
+// ---- Body measurement DTO ----
+
+public class LogMeasurementRequest
+{
+    public double? WaistCm { get; set; }
+    public double? ChestCm { get; set; }
+    public double? HipsCm { get; set; }
+    public double? NeckCm { get; set; }
+    public double? ArmCm { get; set; }
+    public double? ThighCm { get; set; }
+    public double? CalfCm { get; set; }
+    public double? BodyFatPct { get; set; }
+    public string? Notes { get; set; }
+    public DateTime? LoggedAt { get; set; }
+
+    public bool IsEmpty => WaistCm is null && ChestCm is null && HipsCm is null && NeckCm is null
+        && ArmCm is null && ThighCm is null && CalfCm is null && BodyFatPct is null;
+}
+
 // ---- Check-in DTOs ----
 
 public class LogCheckInRequest

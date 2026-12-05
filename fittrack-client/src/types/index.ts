@@ -337,3 +337,27 @@ export interface HomeWidget {
   text?: string | null;
   topics?: string[] | null;
 }
+
+// ---- Body measurements ----
+
+export type MeasurementKey =
+  | "waistCm" | "chestCm" | "hipsCm" | "neckCm" | "armCm" | "thighCm" | "calfCm" | "bodyFatPct";
+
+export interface BodyMeasurement {
+  id: string;
+  loggedAt: string;
+  waistCm: number | null;
+  chestCm: number | null;
+  hipsCm: number | null;
+  neckCm: number | null;
+  armCm: number | null;
+  thighCm: number | null;
+  calfCm: number | null;
+  bodyFatPct: number | null;
+  notes: string | null;
+}
+
+export type LogMeasurementRequest = Partial<Record<MeasurementKey, number | null>> & {
+  notes: string | null;
+  loggedAt?: string; // YYYY-MM-DD — sunucu bu günü yerel gün olarak okur
+};

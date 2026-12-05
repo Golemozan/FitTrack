@@ -13,7 +13,7 @@ import WeeklySummary from "../components/WeeklySummary";
 import AccountSection from "../sections/AccountSection";
 import CheckInSection from "../sections/CheckInSection";
 import GoalsSection from "../sections/GoalsSection";
-import WeightSection from "../sections/WeightSection";
+import BodySection from "../sections/BodySection";
 import { useSession } from "../hooks/useSession";
 
 /* ────────────────────────────────────────────────────────────────
@@ -124,7 +124,7 @@ export default function AppShell() {
         ))}
       </nav>
 
-      <Overlay open={sheet === "weight"} onClose={close}><ErrorBoundary label="Kilo"><WeightSection /></ErrorBoundary></Overlay>
+      <Overlay open={sheet === "weight"} onClose={close}><ErrorBoundary label="Vücut"><BodySection /></ErrorBoundary></Overlay>
       <Overlay open={sheet === "checkin"} onClose={close}><ErrorBoundary label="Durum"><CheckInSection /></ErrorBoundary></Overlay>
       <Overlay open={sheet === "goals"} onClose={close}><ErrorBoundary label="Hedefler"><GoalsSection /></ErrorBoundary></Overlay>
       <Overlay open={sheet === "account"} onClose={close}><ErrorBoundary label="Hesap"><AccountSection /></ErrorBoundary></Overlay>

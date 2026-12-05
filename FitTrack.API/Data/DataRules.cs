@@ -25,6 +25,7 @@ public static class DataRules
     public const int MaxExercisesTotal = 50_000;
     public const int MaxSetsTotal = 250_000;
     public const int MaxHabitsTotal = 200; // arşiv dahil
+    public const int MaxMeasurementsTotal = 5_000; // gün başına tek satır; 10 yıl ≈ 3650
 
     public static readonly string[] CheckInContexts = { "general", "pre-workout", "post-workout" };
     private static readonly string[] NoteCategories = { "injury", "preference", "goal", "fact" };
@@ -41,6 +42,10 @@ public static class DataRules
         ExerciseSet s => Num(s.SetNumber, 1, 50, "Set numarası") ?? Num(s.WeightKg, -500, 1000, "Ağırlık")
             ?? Num(s.Reps, 0, 1000, "Tekrar"),
         WeightLog w => Num(w.WeightKg, 1, 700, "Kilo") ?? Text(w.Notes, 0, 500, "Not") ?? Date(w.LoggedAt),
+        BodyMeasurement b => Opt(b.WaistCm, 20, 300, "Bel") ?? Opt(b.ChestCm, 20, 300, "Göğüs")
+            ?? Opt(b.HipsCm, 20, 300, "Kalça") ?? Opt(b.NeckCm, 10, 100, "Boyun") ?? Opt(b.ArmCm, 5, 100, "Kol")
+            ?? Opt(b.ThighCm, 10, 150, "Bacak") ?? Opt(b.CalfCm, 10, 100, "Baldır") ?? Opt(b.BodyFatPct, 1, 75, "Yağ oranı")
+            ?? Text(b.Notes, 0, 500, "Not") ?? Date(b.LoggedAt),
         CheckIn c => Text(c.Note, 0, 500, "Not")
             ?? (CheckInContexts.Contains(c.Context) ? null : "Geçersiz durum bağlamı.") ?? Date(c.LoggedAt),
         UserGoals g => Num(g.CalorieGoal, 0, 20000, "Kalori hedefi") ?? Num(g.ProteinGoal, 0, 2000, "Protein hedefi")
@@ -82,6 +87,8 @@ public static class DataRules
                     db.ChangeTracker.Entries<ExerciseSet>().Count(e => e.State == EntityState.Added && e.Entity.ExerciseId == set.ExerciseId),
                     30, "Bir harekete en fazla 30 set eklenebilir.")
                     ?? Total(db, db.ExerciseSets, MaxSetsTotal, $"Toplam {MaxSetsTotal} set sınırına ulaştın. Yeni kayıt için eski antrenmanları sil.");
+            case BodyMeasurement:
+                return Total(db, db.BodyMeasurements, MaxMeasurementsTotal, $"Toplam {MaxMeasurementsTotal} ölçü sınırına ulaştın. Yeni kayıt için eski kayıtları sil.");
             case Habit:
                 return Total(db, db.Habits, MaxHabitsTotal, $"Arşivdekiler dahil en fazla {MaxHabitsTotal} alışkanlık açılabilir.");
             case CoachNote:
@@ -114,6 +121,9 @@ public static class DataRules
 
     private static string? Num(double value, double min, double max, string field) =>
         double.IsFinite(value) && value >= min && value <= max ? null : $"{field} {min}-{max} arasında olmalı.";
+
+    private static string? Opt(double? value, double min, double max, string field) =>
+        value is { } v ? Num(v, min, max, field) : null;
 
     // Geçmişe en fazla ~10 yıl, ileriye saat dilimi payı kadar.
     private static string? Date(DateTime value) =>

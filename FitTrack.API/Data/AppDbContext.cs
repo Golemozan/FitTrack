@@ -22,6 +22,7 @@ public class AppDbContext : DbContext
     public DbSet<Exercise> Exercises => Set<Exercise>();
     public DbSet<ExerciseSet> ExerciseSets => Set<ExerciseSet>();
     public DbSet<WeightLog> WeightLogs => Set<WeightLog>();
+    public DbSet<BodyMeasurement> BodyMeasurements => Set<BodyMeasurement>();
     public DbSet<UserGoals> UserGoals => Set<UserGoals>();
     public DbSet<CheckIn> CheckIns => Set<CheckIn>();
     public DbSet<Profile> Profiles => Set<Profile>();
