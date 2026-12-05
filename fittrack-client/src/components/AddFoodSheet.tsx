@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Minus, Plus, Search, X } from "lucide-react";
 import { useLogFood, useUpdateMeal } from "../hooks/useNutrition";
-import { FREQUENT_FOODS, searchFoods } from "../data/frequentFoods";
-import type { Food } from "../data/frequentFoods";
-import { IconButton } from "./ui";
+import { FREQUENT_FOODS, searchFoods, unitFor } from "../data/frequentFoods";
+import type { Food, FoodUnit } from "../data/frequentFoods";
+import { IconButton, Segmented } from "./ui";
 import type { MealEntry, MealType } from "../types";
 
 const MEAL_OPTIONS: { tr: string; type: MealType }[] = [
@@ -24,12 +24,14 @@ const choiceCls = (active: boolean) =>
 // Per-gram macro basis so any picked food scales to arbitrary grams.
 interface Picked {
   name: string;
+  unit?: FoodUnit;
   perG: { calories: number; protein: number; carbs: number; fat: number };
 }
 
 function fromFood(f: Food): Picked {
   return {
     name: f.name,
+    unit: f.unit,
     perG: {
       calories: f.per100.calories / 100,
       protein: f.per100.protein / 100,
@@ -44,6 +46,7 @@ function fromEntry(e: MealEntry): Picked {
   const base = e.grams > 0 ? e.grams : 1;
   return {
     name: e.foodName,
+    unit: unitFor(e.foodName),
     perG: {
       calories: e.calories / base,
       protein: e.protein / base,
@@ -52,6 +55,20 @@ function fromEntry(e: MealEntry): Picked {
     },
   };
 }
+
+type AmountMode = "unit" | "gram";
+
+// Small pieces (nuts) are counted in tens; everything else 1–6, in halves.
+const unitStep = (u: FoodUnit) => (u.grams < 5 ? 1 : 0.5);
+const unitPresets = (u: FoodUnit) => (u.grams < 5 ? [5, 10, 15, 20, 30, 40] : [1, 2, 3, 4, 5, 6]);
+const toGrams = (count: number, u: FoodUnit) => Math.round(count * u.grams * 10) / 10;
+const toCount = (grams: number, u: FoodUnit) => {
+  const step = unitStep(u);
+  return Math.round(grams / u.grams / step) * step;
+};
+/** Open a saved amount in pieces only if it is a whole step of the unit. */
+const fitsUnit = (grams: number, u: FoodUnit) => Math.abs(toGrams(toCount(grams, u), u) - grams) < 0.5;
+const fmtCount = (n: number) => n.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
 
 export default function AddFoodSheet({
   open,
@@ -70,6 +87,7 @@ export default function AddFoodSheet({
   const [step, setStep] = useState<1 | 2>(1);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [grams, setGrams] = useState(100);
+  const [mode, setMode] = useState<AmountMode>("gram");
   const [meal, setMeal] = useState<MealType>(defaultMeal ?? "Breakfast");
 
   const [rawQuery, setRawQuery] = useState("");
@@ -83,8 +101,10 @@ export default function AddFoodSheet({
       setShown(true);
       setRawQuery("");
       if (editEntry) {
-        setPicked(fromEntry(editEntry));
+        const p = fromEntry(editEntry);
+        setPicked(p);
         setGrams(editEntry.grams);
+        setMode(p.unit && fitsUnit(editEntry.grams, p.unit) ? "unit" : "gram");
         setMeal(editEntry.mealType);
         setStep(2);
       } else {
@@ -103,6 +123,14 @@ export default function AddFoodSheet({
 
   const pick = (p: Picked) => {
     setPicked(p);
+    // Counted foods start at one piece; others keep the 100 g default.
+    if (p.unit) {
+      setMode("unit");
+      setGrams(toGrams(p.unit.grams < 5 ? 10 : 1, p.unit));
+    } else {
+      setMode("gram");
+      setGrams(100);
+    }
     setStep(2);
   };
 
@@ -164,6 +192,9 @@ export default function AddFoodSheet({
           <Step2
             grams={grams}
             setGrams={setGrams}
+            unit={picked?.unit}
+            mode={mode}
+            setMode={setMode}
             meal={meal}
             setMeal={setMeal}
             preview={preview}
@@ -252,6 +283,9 @@ function Step1({
 function Step2({
   grams,
   setGrams,
+  unit,
+  mode,
+  setMode,
   meal,
   setMeal,
   preview,
@@ -261,6 +295,9 @@ function Step2({
 }: {
   grams: number;
   setGrams: (g: number) => void;
+  unit?: FoodUnit;
+  mode: AmountMode;
+  setMode: (m: AmountMode) => void;
   meal: MealType;
   setMeal: (m: MealType) => void;
   preview: { calories: number; protein: number; carbs: number; fat: number };
@@ -270,29 +307,53 @@ function Step2({
 }) {
   return (
     <div className="space-y-5">
-      <div className="text-center">
-        <span className="num text-5xl text-neutral-100">{grams}</span>
-        <span className="num ml-1 text-2xl font-normal text-neutral-500">g</span>
-      </div>
+      {unit && (
+        <div className="flex justify-center">
+          <Segmented<AmountMode>
+            value={mode}
+            onChange={(m) => {
+              // Switching to pieces snaps the amount to the nearest whole step.
+              if (m === "unit") setGrams(toGrams(Math.max(unitStep(unit), toCount(grams, unit)), unit));
+              setMode(m);
+            }}
+            options={[
+              { value: "unit", label: unit.label[0].toLocaleUpperCase("tr") + unit.label.slice(1) },
+              { value: "gram", label: "Gram" },
+            ]}
+            size="sm"
+          />
+        </div>
+      )}
 
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-        {PORTIONS.map((p) => (
-          <button key={p} onClick={() => setGrams(p)} className={choiceCls(grams === p)}>
-            {p}
-          </button>
-        ))}
-      </div>
+      {unit && mode === "unit" ? (
+        <UnitAmount unit={unit} grams={grams} setGrams={setGrams} />
+      ) : (
+        <>
+          <div className="text-center">
+            <span className="num text-5xl text-neutral-100">{grams}</span>
+            <span className="num ml-1 text-2xl font-normal text-neutral-500">g</span>
+          </div>
 
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="text-neutral-400">Özel miktar (g)</span>
-        <input
-          type="number"
-          inputMode="numeric"
-          value={grams}
-          onChange={(e) => setGrams(Math.max(0, Number(e.target.value) || 0))}
-          className="h-11 w-full rounded-xl border border-hair/70 bg-card2 px-3 text-sm tabular-nums text-neutral-100 outline-none transition-colors focus:border-accentfg/70 focus:bg-panel"
-        />
-      </label>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {PORTIONS.map((p) => (
+              <button key={p} onClick={() => setGrams(p)} className={choiceCls(grams === p)}>
+                {p}
+              </button>
+            ))}
+          </div>
+
+          <label className="flex flex-col gap-1.5 text-sm">
+            <span className="text-neutral-400">Özel miktar (g)</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              value={grams}
+              onChange={(e) => setGrams(Math.max(0, Number(e.target.value) || 0))}
+              className="h-11 w-full rounded-xl border border-hair/70 bg-card2 px-3 text-sm tabular-nums text-neutral-100 outline-none transition-colors focus:border-accentfg/70 focus:bg-panel"
+            />
+          </label>
+        </>
+      )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {MEAL_OPTIONS.map((o) => (
@@ -317,6 +378,38 @@ function Step2({
         {submitLabel}
       </button>
     </div>
+  );
+}
+
+/** Amount in pieces: stepper + quick counts. Grams stay the stored value. */
+function UnitAmount({ unit, grams, setGrams }: { unit: FoodUnit; grams: number; setGrams: (g: number) => void }) {
+  const step = unitStep(unit);
+  const count = toCount(grams, unit);
+  const set = (n: number) => setGrams(toGrams(Math.max(0, n), unit));
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <IconButton icon={Minus} size={18} onClick={() => set(count - step)} disabled={count <= 0} aria-label="Azalt" />
+        <div className="min-w-0 text-center">
+          <div>
+            <span className="num text-5xl text-neutral-100">{fmtCount(count)}</span>
+            <span className="num ml-1.5 text-2xl font-normal text-neutral-500">{unit.label}</span>
+          </div>
+          <div className="mt-1 text-xs tabular-nums text-neutral-500">
+            ≈ {fmtCount(grams)} g · 1 {unit.label} ≈ {fmtCount(unit.grams)} g
+          </div>
+        </div>
+        <IconButton icon={Plus} size={18} onClick={() => set(count + step)} aria-label="Artır" />
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        {unitPresets(unit).map((n) => (
+          <button key={n} onClick={() => set(n)} className={choiceCls(count === n)}>
+            {n}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 

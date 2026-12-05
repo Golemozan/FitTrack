@@ -9,6 +9,13 @@ export interface Food {
   category: FoodCategory;
   fav?: boolean;
   per100: { calories: number; protein: number; carbs: number; fat: number };
+  /** Counted foods: one piece/slice/spoon and its typical weight in grams. */
+  unit?: FoodUnit;
+}
+
+export interface FoodUnit {
+  label: string; // "adet", "dilim", "yemek kaşığı"…
+  grams: number; // ortalama ağırlık
 }
 
 export type FoodCategory =
@@ -171,6 +178,67 @@ export const FOODS: Food[] = [
   { emoji: "🥤", name: "Kola", category: "Atıştırma & Takviye", per100: { calories: 42, protein: 0, carbs: 11, fat: 0 } },
   { emoji: "🧋", name: "Meyve Suyu (Portakal)", category: "Atıştırma & Takviye", per100: { calories: 45, protein: 0.7, carbs: 10, fat: 0.2 } },
 ];
+
+// Typical weight of one piece/slice/spoon. Averages: a medium egg is ~50 g,
+// a medium banana ~120 g edible. Entries still save grams; the unit is only a
+// faster way to type the amount.
+const UNITS: Record<string, FoodUnit> = {
+  "Yumurta": { label: "adet", grams: 50 },
+  "Haşlanmış Yumurta": { label: "adet", grams: 50 },
+  "Yumurta Beyazı": { label: "adet", grams: 33 },
+  "Uno Tam Tahıllı Ekmek": { label: "dilim", grams: 27 },
+  "Beyaz Ekmek": { label: "dilim", grams: 25 },
+  "Tam Buğday Ekmek": { label: "dilim", grams: 30 },
+  "Ekmek (Somun)": { label: "dilim", grams: 30 },
+  "Lavaş": { label: "adet", grams: 60 },
+  "Beyaz Peynir": { label: "dilim", grams: 30 },
+  "Kaşar Peyniri": { label: "dilim", grams: 20 },
+  "Süt (Tam Yağlı)": { label: "bardak", grams: 200 },
+  "Süt (Yarım Yağlı)": { label: "bardak", grams: 200 },
+  "Süt (Yağsız)": { label: "bardak", grams: 200 },
+  "Kefir": { label: "bardak", grams: 200 },
+  "Ayran": { label: "bardak", grams: 200 },
+  "Yulaf": { label: "yemek kaşığı", grams: 10 },
+  "Zeytinyağı": { label: "yemek kaşığı", grams: 13 },
+  "Tereyağı": { label: "yemek kaşığı", grams: 14 },
+  "Fitnut Fıstık Ezmesi": { label: "yemek kaşığı", grams: 16 },
+  "Tahin": { label: "yemek kaşığı", grams: 15 },
+  "Bal": { label: "yemek kaşığı", grams: 21 },
+  "Reçel": { label: "yemek kaşığı", grams: 20 },
+  "Fırında Köfte": { label: "adet", grams: 30 },
+  "Izgara Köfte": { label: "adet", grams: 30 },
+  "Lahmacun": { label: "adet", grams: 110 },
+  "Sarma (Yaprak)": { label: "adet", grams: 20 },
+  "Domates": { label: "adet", grams: 120 },
+  "Salatalık": { label: "adet", grams: 100 },
+  "Avokado": { label: "adet", grams: 150 },
+  "Muz": { label: "adet", grams: 120 },
+  "Elma": { label: "adet", grams: 180 },
+  "Portakal": { label: "adet", grams: 150 },
+  "Kivi": { label: "adet", grams: 75 },
+  "Şeftali": { label: "adet", grams: 150 },
+  "Armut": { label: "adet", grams: 180 },
+  "Mango": { label: "adet", grams: 200 },
+  "Hurma": { label: "adet", grams: 8 },
+  "Çilek": { label: "adet", grams: 12 },
+  "Ceviz": { label: "adet", grams: 5 },
+  "Badem": { label: "adet", grams: 1.2 },
+  "Fındık": { label: "adet", grams: 1.5 },
+  "Whey Protein (Toz)": { label: "ölçek", grams: 30 },
+  "Whey Protein (1 Ölçek ~30g)": { label: "ölçek", grams: 30 },
+  "Protein Bar": { label: "adet", grams: 50 },
+  "Kola": { label: "kutu", grams: 330 },
+  "Meyve Suyu (Portakal)": { label: "bardak", grams: 200 },
+};
+for (const f of FOODS) {
+  const u = UNITS[f.name];
+  if (u) f.unit = u;
+}
+
+/** Unit for a food by name — also used to re-open a saved entry in pieces. */
+export function unitFor(name: string): FoodUnit | undefined {
+  return UNITS[name];
+}
 
 // Curated quick-pick grid: Ozan's usuals first, kept short for the sheet.
 export const FREQUENT_FOODS: Food[] = FOODS.filter((f) => f.fav);
