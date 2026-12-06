@@ -4,7 +4,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CheckCheck, ChevronRight, ExternalLink, GripVertical, HeartPulse, LayoutGrid, Lightbulb, Minus, PencilLine, Plus, Sparkles, StickyNote } from "lucide-react";
+import { CheckCheck, ChevronRight, ExternalLink, GripVertical, HeartPulse, LayoutGrid, Lightbulb, Minus, PencilLine, Plus, Scale, Sparkles, StickyNote } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Overlay from "./Overlay";
 import { Skeleton } from "./ui";
@@ -23,6 +23,7 @@ export const WIDGET_META: Record<HomeWidgetType, { title: string; desc: string; 
   mood: { title: "Bugün nasılsın?", desc: "Tek dokunuşla ruh hali, enerji, açlık", icon: HeartPulse, tone: "bg-lav text-navy" },
   habits: { title: "Alışkanlıklar", desc: "Su, takviye, adım… günlük tikler", icon: CheckCheck, tone: "bg-flow text-navy" },
   tiles: { title: "Alan kutuları", desc: "Beslenme, antrenman, kilo, durum kısayolları", icon: LayoutGrid, tone: "bg-lift text-snow" },
+  weight: { title: "Kilo takibi", desc: "Kilo grafiği, son değişim ve hedef çizgisi", icon: Scale, tone: "bg-flow text-navy" },
   tip: { title: "Biliyor muydun?", desc: "Kaynaklı kısa bilgi: mikroplastik, beslenme, uyku…", icon: Lightbulb, tone: "bg-sun text-navy" },
   note: { title: "Kendi notun", desc: "Kendine hatırlatma: \"şekerli içecek yok\"", icon: StickyNote, tone: "bg-sun text-navy", repeatable: true },
   coach: { title: "Koçuna sor", desc: "AI koça hızlı erişim", icon: Sparkles, tone: "bg-navy text-snow" },

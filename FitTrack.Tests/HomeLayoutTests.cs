@@ -18,7 +18,7 @@ public class HomeLayoutTests : IClassFixture<TestApp>
     public async Task Default_then_saved_layout_round_trips()
     {
         var (c, _, _, _) = await _app.RegisterAsync("Duzen");
-        Assert.Equal(new[] { "mood", "habits", "tiles", "tip", "coach" }, await Types(c));
+        Assert.Equal(new[] { "mood", "habits", "tiles", "weight", "tip", "coach" }, await Types(c));
 
         var put = await c.PutAsJsonAsync("/api/home-layout", new
         {
@@ -27,12 +27,13 @@ public class HomeLayoutTests : IClassFixture<TestApp>
                 new { id = "n1", type = "note", text = "  Şekerli içecek yok  " },
                 new { id = "tip", type = "tip", topics = new[] { "microplastic", "sleep" } },
                 new { id = "habits", type = "habits" },
+                new { id = "weight", type = "weight" },
             },
         });
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var body = await (await c.GetAsync("/api/home-layout")).JsonAsync();
         var w = body.GetProperty("widgets");
-        Assert.Equal(new[] { "note", "tip", "habits" }, w.EnumerateArray().Select(x => x.GetProperty("type").GetString()).ToArray());
+        Assert.Equal(new[] { "note", "tip", "habits", "weight" }, w.EnumerateArray().Select(x => x.GetProperty("type").GetString()).ToArray());
         Assert.Equal("Şekerli içecek yok", w[0].GetProperty("text").GetString());
         Assert.Equal(2, w[1].GetProperty("topics").GetArrayLength());
 
@@ -53,7 +54,7 @@ public class HomeLayoutTests : IClassFixture<TestApp>
         Assert.Equal(HttpStatusCode.BadRequest, await Put(new { id = "n", type = "note", text = new string('x', 281) }));
         Assert.Equal(HttpStatusCode.BadRequest, await Put(new { id = "t", type = "tip", topics = new[] { "astroloji" } }));
         Assert.Equal(HttpStatusCode.BadRequest, await Put(Enumerable.Range(0, 6).Select(i => (object)new { id = $"n{i}", type = "note", text = "x" }).ToArray()));
-        Assert.Equal(new[] { "mood", "habits", "tiles", "tip", "coach" }, await Types(c)); // hiçbiri yazılmadı
+        Assert.Equal(new[] { "mood", "habits", "tiles", "weight", "tip", "coach" }, await Types(c)); // hiçbiri yazılmadı
     }
 
     [Fact]

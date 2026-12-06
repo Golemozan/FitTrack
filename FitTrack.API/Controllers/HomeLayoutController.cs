@@ -11,7 +11,7 @@ namespace FitTrack.API.Controllers;
 [Route("api/home-layout")]
 public class HomeLayoutController : ControllerBase
 {
-    public static readonly HashSet<string> Types = new() { "mood", "habits", "tiles", "coach", "tip", "note" };
+    public static readonly HashSet<string> Types = new() { "mood", "habits", "tiles", "weight", "coach", "tip", "note" };
     public static readonly HashSet<string> TipTopics = new() { "microplastic", "nutrition", "sleep", "training" };
     private const int MaxWidgets = 16;
     private const int MaxNotes = 5;
@@ -23,6 +23,7 @@ public class HomeLayoutController : ControllerBase
         new() { Id = "mood", Type = "mood" },
         new() { Id = "habits", Type = "habits" },
         new() { Id = "tiles", Type = "tiles" },
+        new() { Id = "weight", Type = "weight" },
         new() { Id = "tip", Type = "tip" },
         new() { Id = "coach", Type = "coach" },
     };

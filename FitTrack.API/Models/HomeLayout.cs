@@ -20,7 +20,7 @@ public class HomeWidget
 {
     /// <summary>İstemcinin ürettiği kararlı kimlik (sürükle-bırak anahtarı).</summary>
     public string Id { get; set; } = string.Empty;
-    /// <summary>mood · habits · tiles · coach · tip · note</summary>
+    /// <summary>mood · habits · tiles · weight · coach · tip · note</summary>
     public string Type { get; set; } = string.Empty;
     /// <summary>Yalnız "note": kullanıcının kendi notu.</summary>
     public string? Text { get; set; }

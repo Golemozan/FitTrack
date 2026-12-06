@@ -8,6 +8,7 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import { HabitsCard } from "../components/Habits";
 import { CustomCards } from "../components/HomeWidgets";
 import NutritionToday from "../components/NutritionToday";
+import WeightCard from "../components/WeightCard";
 import { useAchievements } from "../hooks/useHabits";
 import { Skeleton } from "../components/ui";
 import { useLogCheckin, useTodayCheckins } from "../hooks/useCoach";
@@ -41,6 +42,7 @@ export default function HomePage() {
               mood: () => <MoodCheckCard />,
               habits: () => <HabitsSlot />,
               tiles: () => <DomainTiles />,
+              weight: () => <WeightCard />,
               coach: () => <CoachCard />,
             }}
           />

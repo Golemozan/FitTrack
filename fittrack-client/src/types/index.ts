@@ -333,7 +333,7 @@ export interface Achievement {
 
 // ---- Ana sayfa kart düzeni ----
 
-export type HomeWidgetType = "mood" | "habits" | "tiles" | "coach" | "tip" | "note";
+export type HomeWidgetType = "mood" | "habits" | "tiles" | "weight" | "coach" | "tip" | "note";
 
 export interface HomeWidget {
   id: string;
