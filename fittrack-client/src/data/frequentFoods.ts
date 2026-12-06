@@ -2,6 +2,8 @@
 // Search filters this list client-side (instant). `fav` foods surface in the
 // quick-pick grid. Values are typical per-100g figures for the raw/cooked form
 // noted in the name (rounded, good enough for daily tracking).
+// The bulk of the catalogue lives in moreFoods.ts and is merged in below.
+import { MORE_FOODS } from "./moreFoods";
 
 export interface Food {
   emoji: string;
@@ -11,6 +13,8 @@ export interface Food {
   per100: { calories: number; protein: number; carbs: number; fat: number };
   /** Counted foods: one piece/slice/spoon and its typical weight in grams. */
   unit?: FoodUnit;
+  /** Extra search words (synonyms, English names) — never shown. */
+  alias?: string;
 }
 
 export interface FoodUnit {
@@ -179,6 +183,11 @@ export const FOODS: Food[] = [
   { emoji: "🧋", name: "Meyve Suyu (Portakal)", category: "Atıştırma & Takviye", per100: { calories: 45, protein: 0.7, carbs: 10, fat: 0.2 } },
 ];
 
+// Merge the extended catalogue; a name already above wins.
+for (const f of MORE_FOODS) {
+  if (!FOODS.some((x) => x.name === f.name)) FOODS.push(f);
+}
+
 // Typical weight of one piece/slice/spoon. Averages: a medium egg is ~50 g,
 // a medium banana ~120 g edible. Entries still save grams; the unit is only a
 // faster way to type the amount.
@@ -237,22 +246,26 @@ for (const f of FOODS) {
 
 /** Unit for a food by name — also used to re-open a saved entry in pieces. */
 export function unitFor(name: string): FoodUnit | undefined {
-  return UNITS[name];
+  return UNITS[name] ?? FOODS.find((f) => f.name === name)?.unit;
 }
 
 // Curated quick-pick grid: Ozan's usuals first, kept short for the sheet.
 export const FREQUENT_FOODS: Food[] = FOODS.filter((f) => f.fav);
 
-// Case/diacritic-insensitive local search over the whole database.
-export function searchFoods(query: string, limit = 30): Food[] {
+// Case/diacritic-insensitive local search over the whole database. Every word
+// of the query must appear in the name (or its aliases), in any order.
+export function searchFoods(query: string, limit = 40): Food[] {
   const q = normalize(query.trim());
   if (!q) return [];
+  const tokens = q.split(/\s+/).filter(Boolean);
   const scored = FOODS.map((f) => {
     const name = normalize(f.name);
+    const full = f.alias ? `${name} ${normalize(f.alias)}` : name;
     let score = -1;
     if (name === q) score = 100;
     else if (name.startsWith(q)) score = 80;
-    else if (name.includes(q)) score = 60;
+    else if (tokens.every((t) => name.includes(t))) score = 60;
+    else if (tokens.every((t) => full.includes(t))) score = 50;
     else if (normalize(f.category).includes(q)) score = 30;
     return { f, score };
   }).filter((x) => x.score >= 0);
