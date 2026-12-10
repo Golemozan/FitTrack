@@ -29,6 +29,13 @@ public class CoachService
     /// </summary>
     private const int MaxTurns = 30;
 
+    /// <summary>
+    /// Yanıt bütçesi. claude-sonnet-5 `thinking` verilmezse düşünerek çalışır ve düşünme token'ları bu bütçeden
+    /// yer. 4096'da uzun bir yemek listesi bütçenin tamamını düşünmeye harcatıyor, model araç çağıramadan
+    /// `max_tokens` ile duruyordu (cevap boş, hiçbir şey kaydedilmiyordu).
+    /// </summary>
+    private const int MaxOutputTokens = 16000;
+
     /// <summary>Veri yazan araçlar. Salt-okunur çağrılarda (gece özeti) modele hiç verilmez.</summary>
     private static readonly HashSet<string> WriteTools = new() { "log_food", "log_weight", "log_checkin", "delete_meal", "edit_meal", "remember", "forget" };
 
@@ -77,13 +84,14 @@ public class CoachService
         var written = new List<string>(); // başarılı yazma araçlarının sonuçları — metin gelmezse özet bunlardan
         var reply = "";
         var finished = false;
+        string? stopReason = null;
 
         for (var turn = 0; turn < MaxTurns; turn++)
         {
             var payload = new JsonObject
             {
                 ["model"] = Model,
-                ["max_tokens"] = 4096,
+                ["max_tokens"] = MaxOutputTokens,
                 ["system"] = system,
                 ["tools"] = tools.DeepClone(),
                 ["messages"] = messages.DeepClone(),
@@ -98,6 +106,7 @@ public class CoachService
 
             var content = root?["content"] as JsonArray ?? new JsonArray();
             var stop = (string?)root?["stop_reason"];
+            stopReason = stop;
 
             reply = string.Concat(content
                 .Where(b => (string?)b?["type"] == "text")
@@ -130,16 +139,18 @@ public class CoachService
         }
 
         reply = reply.Trim();
+        if (reply.Length == 0 || stopReason is "max_tokens" or "refusal")
+            _log.LogWarning("Koç boş/kesik cevap: stop_reason={Stop}, yazılan={Written}, bitti={Finished}", stopReason, written.Count, finished);
         // Model hiç metin yazmadan bittiyse ya da tur sınırına takıldıysa kullanıcı boş balon görmesin:
         // ne kaydedildiyse onu söyle.
         // Gece özeti (readOnly) boşsa hiç gönderilmez; oraya hata metni sokma.
-        if (!readOnly && (reply.Length == 0 || !finished))
-            reply = FallbackReply(reply, written, finished);
+        if (!readOnly && (reply.Length == 0 || !finished || stopReason == "max_tokens"))
+            reply = FallbackReply(reply, written, finished, stopReason);
 
         return new CoachResult(reply, actions.Distinct().ToList(), true);
     }
 
-    private static string FallbackReply(string reply, List<string> written, bool finished)
+    private static string FallbackReply(string reply, List<string> written, bool finished, string? stopReason)
     {
         var sb = new StringBuilder();
         if (reply.Length > 0) sb.AppendLine(reply).AppendLine();
@@ -148,7 +159,13 @@ public class CoachService
             sb.AppendLine("Kaydettiklerim:");
             foreach (var w in written) sb.AppendLine("- " + w);
         }
-        if (!finished)
+        if (stopReason == "max_tokens")
+            sb.AppendLine(written.Count > 0
+                ? "Cevap uzunluk sınırına takıldı; listenin kalanını ayrı bir mesajla yaz."
+                : "Mesaj tek seferde işlenemeyecek kadar uzun geldi, hiçbir şey kaydedilmedi. Listeyi iki parçaya bölüp tekrar yaz.");
+        else if (stopReason == "refusal")
+            sb.AppendLine("Bu isteğe yanıt veremedim. Farklı ifade edip tekrar dener misin?");
+        else if (!finished)
             sb.AppendLine(written.Count > 0
                 ? "Listenin hepsine yetişemedim; eksik kalanı tekrar yaz."
                 : "Bu isteği bitiremedim. Daha kısa parçalar halinde tekrar yaz.");
@@ -160,7 +177,7 @@ public class CoachService
     private async Task<(bool ok, int status, string body)> CallAnthropicAsync(string apiKey, JsonObject payload, CancellationToken ct)
     {
         var http = _httpFactory.CreateClient();
-        http.Timeout = TimeSpan.FromSeconds(90);
+        http.Timeout = TimeSpan.FromSeconds(180); // 16k çıktı + düşünme 90 sn'yi aşabiliyor
         using var request = new HttpRequestMessage(HttpMethod.Post, AnthropicUrl);
         request.Headers.Add("x-api-key", apiKey);
         request.Headers.Add("anthropic-version", "2023-06-01");

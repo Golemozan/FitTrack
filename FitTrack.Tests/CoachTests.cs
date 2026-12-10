@@ -87,6 +87,37 @@ public class CoachTests : IClassFixture<TestApp>
         finally { app.Dispose(); }
     }
 
+    /// <summary>
+    /// Canlıda görülen asıl hata: claude-sonnet-5 varsayılan olarak düşünüyor, düşünme max_tokens'tan yiyor.
+    /// 4096'lık bütçe uzun listede düşünmeye gidiyor, model araç çağıramadan max_tokens ile duruyordu.
+    /// Bütçe geniş olmalı; yine de kesilirse kullanıcıya nedeni söylenmeli, boş/genel mesaj değil.
+    /// </summary>
+    [Fact]
+    public async Task Thinking_cut_by_max_tokens_is_reported_and_budget_is_wide()
+    {
+        var app = new TestApp();
+        try
+        {
+            var (a, _, _, _) = await app.RegisterAsync("A");
+            await a.PutAsJsonAsync("/api/account/ai-key", new { key = FakeAnthropic.KeyA });
+            app.Anthropic.Respond = _ => (HttpStatusCode.OK, new JsonObject
+            {
+                ["stop_reason"] = "max_tokens",
+                ["content"] = new JsonArray { new JsonObject { ["type"] = "thinking", ["thinking"] = "", ["signature"] = "sig" } },
+            });
+
+            var resp = await a.PostAsJsonAsync("/api/coach/chat", Chat("uzun liste"));
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var reply = (await resp.JsonAsync()).GetProperty("reply").GetString()!;
+            Assert.Contains("uzun", reply);
+            Assert.DoesNotContain("Bir cevap üretemedim", reply);
+
+            var call = app.Anthropic.Calls.Last(x => x.Path == "/v1/messages");
+            Assert.True((int)call.Body!["max_tokens"]! >= 16000);
+        }
+        finally { app.Dispose(); }
+    }
+
     /// <summary>Model araçları çağırıp hiç metin yazmadan biterse kullanıcı yine de ne kaydedildiğini görür.</summary>
     [Fact]
     public async Task Tool_only_turn_gets_a_summary_reply_instead_of_empty()
