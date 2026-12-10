@@ -51,6 +51,71 @@ public class CoachTests : IClassFixture<TestApp>
         Assert.DoesNotContain("B-sorusu", aHistory);
     }
 
+    /// <summary>
+    /// Uzun yemek listesi: model besinleri birer birer kaydedip ancak sonunda metin yazıyor.
+    /// Eskiden döngü 8 turda kesiliyor, cevap boş dönüyor ve listenin yarısı kaydedilmiyordu.
+    /// </summary>
+    [Fact]
+    public async Task Long_food_list_logs_everything_and_never_returns_empty_reply()
+    {
+        var app = new TestApp();
+        try
+        {
+            var (a, _, _, _) = await app.RegisterAsync("A");
+            await a.PutAsJsonAsync("/api/account/ai-key", new { key = FakeAnthropic.KeyA });
+
+            const int foods = 15;
+            app.Anthropic.Respond = body =>
+            {
+                var done = body["messages"]!.AsArray().Count(m => m?["content"] is JsonArray && (string?)m["role"] == "user");
+                if (done >= foods) return FakeAnthropic.Text("15 besin kaydedildi.");
+                return FakeAnthropic.ToolUse("log_food", new JsonObject
+                {
+                    ["foodName"] = $"Liste-{done + 1}", ["grams"] = 100, ["calories"] = 100, ["protein"] = 5,
+                    ["carbs"] = 10, ["fat"] = 3, ["mealType"] = "Breakfast",
+                });
+            };
+
+            var resp = await a.PostAsJsonAsync("/api/coach/chat", Chat("dün kahvaltıda 15 şey yedim"));
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var reply = (await resp.JsonAsync()).GetProperty("reply").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(reply));
+
+            var today = await a.GetStringAsync("/api/nutrition/today");
+            for (var i = 1; i <= foods; i++) Assert.Contains($"Liste-{i}\"", today);
+        }
+        finally { app.Dispose(); }
+    }
+
+    /// <summary>Model araçları çağırıp hiç metin yazmadan biterse kullanıcı yine de ne kaydedildiğini görür.</summary>
+    [Fact]
+    public async Task Tool_only_turn_gets_a_summary_reply_instead_of_empty()
+    {
+        var app = new TestApp();
+        try
+        {
+            var (a, _, _, _) = await app.RegisterAsync("A");
+            await a.PutAsJsonAsync("/api/account/ai-key", new { key = FakeAnthropic.KeyA });
+            app.Anthropic.Respond = body =>
+            {
+                var last = body["messages"]!.AsArray()[^1]!;
+                if (last["content"] is JsonArray)
+                    return (HttpStatusCode.OK, new JsonObject { ["stop_reason"] = "end_turn", ["content"] = new JsonArray() });
+                return FakeAnthropic.ToolUse("log_food", new JsonObject
+                {
+                    ["foodName"] = "Sessiz-lor", ["grams"] = 100, ["calories"] = 98, ["protein"] = 11,
+                    ["carbs"] = 3, ["fat"] = 4, ["mealType"] = "Breakfast",
+                });
+            };
+
+            var resp = await a.PostAsJsonAsync("/api/coach/chat", Chat("100 g lor"));
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var reply = (await resp.JsonAsync()).GetProperty("reply").GetString();
+            Assert.Contains("Sessiz-lor", reply);
+        }
+        finally { app.Dispose(); }
+    }
+
     [Fact]
     public async Task Tool_calls_write_only_to_the_callers_data()
     {

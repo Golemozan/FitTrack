@@ -43,7 +43,12 @@ export default function CoachChat({ onKeyProblem }: { onKeyProblem?: () => void 
     chat.mutate(
       { messages: history, signal: controller.signal },
       {
-        onSuccess: (res) => setMessages((m) => [...m, { role: "assistant", content: res.reply }]),
+        onSuccess: (res) =>
+          setMessages((m) => [
+            ...m,
+            // Sunucu boş cevabı artık özetle dolduruyor; eski sunucuya karşı yine de boş balon yok.
+            { role: "assistant", content: res.reply?.trim() || "Kaydettim ama cevap yazamadım. Günlüğü kontrol et." },
+          ]),
         onError: (err) => {
           if (axios.isCancel(err)) return; // kullanıcı durdurdu, hata değil
           const code = apiErrorCode(err);

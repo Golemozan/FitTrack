@@ -23,6 +23,12 @@ public class CoachService
     /// <summary>Tek mesajın üst sınırı. Web ve Telegram aynı sınırı uygular.</summary>
     public const int MaxMessageChars = 8000;
 
+    /// <summary>
+    /// Araç turu üst sınırı. Uzun bir yemek listesi (15+ besin) tek tek kaydedilirse 8 tur yetmiyordu:
+    /// döngü kesiliyor, cevap boş dönüyor, listenin sonu kaydedilmiyordu.
+    /// </summary>
+    private const int MaxTurns = 30;
+
     /// <summary>Veri yazan araçlar. Salt-okunur çağrılarda (gece özeti) modele hiç verilmez.</summary>
     private static readonly HashSet<string> WriteTools = new() { "log_food", "log_weight", "log_checkin", "delete_meal", "edit_meal", "remember", "forget" };
 
@@ -68,9 +74,11 @@ public class CoachService
             system += "\n\n" + extraSystem;
 
         var actions = new List<string>();
+        var written = new List<string>(); // başarılı yazma araçlarının sonuçları — metin gelmezse özet bunlardan
         var reply = "";
+        var finished = false;
 
-        for (var turn = 0; turn < 8; turn++)
+        for (var turn = 0; turn < MaxTurns; turn++)
         {
             var payload = new JsonObject
             {
@@ -95,7 +103,7 @@ public class CoachService
                 .Where(b => (string?)b?["type"] == "text")
                 .Select(b => (string?)b?["text"] ?? ""));
 
-            if (stop != "tool_use") break;
+            if (stop != "tool_use") { finished = true; break; }
 
             // Assistant'ın tool_use turunu aynen geri ver, sonra her çağrıyı yanıtla.
             messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = content.DeepClone() });
@@ -109,7 +117,7 @@ public class CoachService
                 var (resultText, domain, isError) = readOnly && WriteTools.Contains(name)
                     ? ("Bu çağrıda veri yazılamaz.", null, true)
                     : await ExecuteToolAsync(name, block["input"]);
-                if (domain is not null && !isError) actions.Add(domain);
+                if (domain is not null && !isError) { actions.Add(domain); written.Add(resultText); }
                 toolResults.Add(new JsonObject
                 {
                     ["type"] = "tool_result",
@@ -121,7 +129,32 @@ public class CoachService
             messages.Add(new JsonObject { ["role"] = "user", ["content"] = toolResults });
         }
 
-        return new CoachResult(reply.Trim(), actions.Distinct().ToList(), true);
+        reply = reply.Trim();
+        // Model hiç metin yazmadan bittiyse ya da tur sınırına takıldıysa kullanıcı boş balon görmesin:
+        // ne kaydedildiyse onu söyle.
+        // Gece özeti (readOnly) boşsa hiç gönderilmez; oraya hata metni sokma.
+        if (!readOnly && (reply.Length == 0 || !finished))
+            reply = FallbackReply(reply, written, finished);
+
+        return new CoachResult(reply, actions.Distinct().ToList(), true);
+    }
+
+    private static string FallbackReply(string reply, List<string> written, bool finished)
+    {
+        var sb = new StringBuilder();
+        if (reply.Length > 0) sb.AppendLine(reply).AppendLine();
+        if (written.Count > 0)
+        {
+            sb.AppendLine("Kaydettiklerim:");
+            foreach (var w in written) sb.AppendLine("- " + w);
+        }
+        if (!finished)
+            sb.AppendLine(written.Count > 0
+                ? "Listenin hepsine yetişemedim; eksik kalanı tekrar yaz."
+                : "Bu isteği bitiremedim. Daha kısa parçalar halinde tekrar yaz.");
+        else if (written.Count == 0)
+            sb.AppendLine("Bir cevap üretemedim. Tekrar dener misin?");
+        return sb.ToString().Trim();
     }
 
     private async Task<(bool ok, int status, string body)> CallAnthropicAsync(string apiKey, JsonObject payload, CancellationToken ct)
@@ -177,7 +210,7 @@ public class CoachService
     public static JsonArray BuildTools() => new()
     {
         Tool("log_food",
-            "kullanıcı bir şey yediğinde besini günlüğe ekle. Makro tahmini için BESLENME REFERANSI tablosunu kullan. calories/protein/carbs/fat TOPLAM tüketilen miktar (100g başına değil). Birden fazla besin = her biri için ayrı çağrı.",
+            "kullanıcı bir şey yediğinde besini günlüğe ekle. Makro tahmini için BESLENME REFERANSI tablosunu kullan. calories/protein/carbs/fat TOPLAM tüketilen miktar (100g başına değil). Birden fazla besin = her biri için ayrı log_food, ama HEPSİNİ AYNI YANITTA birlikte çağır (tek tek tur bekleme).",
             new JsonObject
             {
                 ["foodName"] = StrProp(), ["grams"] = NumProp(), ["calories"] = NumProp(),
@@ -594,7 +627,7 @@ public class CoachService
 
         // === [2] ARAÇ TALİMATLARI ===
         sb.AppendLine("== ARAÇ KULLANIMI ==");
-        sb.AppendLine("- Yemek → HEMEN log_food, onay isteme. Birden fazla besin = ayrı çağrılar.");
+        sb.AppendLine("- Yemek → HEMEN log_food, onay isteme. Birden fazla besin = her biri ayrı log_food, hepsi AYNI yanıtta paralel. Uzun listede de tamamını kaydet, sonra kısa özet yaz.");
         sb.AppendLine("- Kilo → log_weight. Ruh hali/enerji/açlık → log_checkin.");
         sb.AppendLine("- Geçmiş analizi gerektiğinde tool'ları KULLAN (get_nutrition_history, get_weight_history, get_workout_history, get_checkin_history). Tahmin etme, veriye bak.");
         sb.AppendLine("- Sakatlık, kalıcı tercih, önemli bağlam duyunca → remember. Geçersizleşince → forget.");

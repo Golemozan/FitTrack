@@ -4,7 +4,7 @@ import type { CheckIn, CoachChatResponse, CoachMessage, LogCheckInRequest, Profi
 export const coachApi = {
   chat: (messages: CoachMessage[], signal?: AbortSignal) =>
     api
-      .post<CoachChatResponse>("/coach/chat", { messages }, { timeout: 65000, signal })
+      .post<CoachChatResponse>("/coach/chat", { messages }, { timeout: 180000, signal })
       .then((r) => r.data),
   history: () => api.get<CoachMessage[]>("/coach/history").then((r) => r.data),
 };
