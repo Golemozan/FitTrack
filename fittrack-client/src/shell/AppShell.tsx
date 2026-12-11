@@ -98,7 +98,7 @@ export default function AppShell() {
 
       <nav
         aria-label="Ana bölümler"
-        className="fixed inset-x-0 z-[var(--z-nav)] mx-auto flex w-[min(22rem,calc(100%-2rem))] items-center justify-between rounded-full border border-hair bg-panel p-2 shadow-float lg:hidden"
+        className="fixed inset-x-0 z-[var(--z-nav)] mx-auto flex w-[min(24rem,calc(100%-1.5rem))] items-center justify-between rounded-full border border-hair bg-panel p-2 shadow-float lg:hidden"
         style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
       >
         {NAV.map(({ to, label, icon: Icon, end }) => (
@@ -122,6 +122,17 @@ export default function AppShell() {
             )}
           </NavLink>
         ))}
+        {/* Koç her sayfadan bir dokunuşta: masaüstünde raydaki "Koçuna sor" kartının karşılığı. */}
+        <button
+          onClick={() => open("coach")}
+          aria-label="Koçuna sor"
+          title="Koçuna sor"
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-[filter,background-color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:brightness-125 ${
+            sheet === "coach" ? "bg-pill text-pillink" : "bg-navy text-accent"
+          }`}
+        >
+          <Sparkles size={20} strokeWidth={2.1} />
+        </button>
       </nav>
 
       <Overlay open={sheet === "weight"} onClose={close}><ErrorBoundary label="Vücut"><BodySection /></ErrorBoundary></Overlay>
