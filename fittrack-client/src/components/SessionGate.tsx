@@ -21,7 +21,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     return <AuthShell><Spinner /></AuthShell>;
   }
 
-  if (session.isError) {
+  if (session.isError && !session.data) {
     return (
       <AuthShell>
         <div className="space-y-4">

@@ -16,11 +16,20 @@ public class WorkoutController : ControllerBase
     [HttpPost("session")]
     public async Task<ActionResult<WorkoutSession>> CreateSession(CreateSessionRequest req)
     {
+        if (ClientId(req.Id) is { } clientId)
+        {
+            var existing = await _db.WorkoutSessions
+                .Include(w => w.Exercises.OrderBy(e => e.CreatedAt).ThenBy(e => e.Id)).ThenInclude(e => e.Sets)
+                .FirstOrDefaultAsync(w => w.Id == clientId);
+            if (existing is not null) return Ok(existing);
+            if (await _db.WorkoutSessions.IgnoreQueryFilters().AnyAsync(w => w.Id == clientId)) return IdTaken();
+        }
+
         var session = new WorkoutSession
         {
-            Id = Guid.NewGuid(),
+            Id = ClientId(req.Id) ?? Guid.NewGuid(),
             Name = req.Name,
-            LoggedAt = DateTime.Now,
+            LoggedAt = LocalTime(req.LoggedAt),
         };
         _db.WorkoutSessions.Add(session);
         await _db.SaveChangesAsync();
@@ -35,7 +44,8 @@ public class WorkoutController : ControllerBase
         var session = await _db.WorkoutSessions
             .Include(w => w.Exercises.OrderBy(e => e.CreatedAt).ThenBy(e => e.Id)).ThenInclude(e => e.Sets)
             .Where(w => w.LoggedAt >= day && w.LoggedAt < day.AddDays(1))
-            .OrderByDescending(w => w.LoggedAt)
+            // Dolu seans önce: çevrimdışı telefonun antrenmanı, başka cihazda sonradan açılmış boş seansın altında kalmasın.
+            .OrderByDescending(w => w.Exercises.Any()).ThenByDescending(w => w.LoggedAt)
             .FirstOrDefaultAsync();
         // `Ok(null)` gövdesiz 204 döner; axios bunu `data: ""` yapar ve client'ta
         // `T | null` sözleşmesi bozulur (bkz. README GOTCHAS, 2026-08-20 siyah ekran).
@@ -107,10 +117,16 @@ public class WorkoutController : ControllerBase
     {
         var sessionExists = await _db.WorkoutSessions.AnyAsync(w => w.Id == req.WorkoutSessionId);
         if (!sessionExists) return NotFound("Workout session not found");
+        if (ClientId(req.Id) is { } clientId)
+        {
+            var existing = await _db.Exercises.Include(e => e.Sets).FirstOrDefaultAsync(e => e.Id == clientId);
+            if (existing is not null) return Ok(existing);
+            if (await _db.Exercises.IgnoreQueryFilters().AnyAsync(e => e.Id == clientId)) return IdTaken();
+        }
 
         var exercise = new Exercise
         {
-            Id = Guid.NewGuid(),
+            Id = ClientId(req.Id) ?? Guid.NewGuid(),
             WorkoutSessionId = req.WorkoutSessionId,
             Name = req.Name,
             MuscleGroup = req.MuscleGroup,
@@ -151,10 +167,16 @@ public class WorkoutController : ControllerBase
     {
         var exerciseExists = await _db.Exercises.AnyAsync(e => e.Id == req.ExerciseId);
         if (!exerciseExists) return NotFound("Exercise not found");
+        if (ClientId(req.Id) is { } clientId)
+        {
+            var existing = await _db.ExerciseSets.FirstOrDefaultAsync(s => s.Id == clientId);
+            if (existing is not null) return Ok(existing);
+            if (await _db.ExerciseSets.IgnoreQueryFilters().AnyAsync(s => s.Id == clientId)) return IdTaken();
+        }
 
         var set = new ExerciseSet
         {
-            Id = Guid.NewGuid(),
+            Id = ClientId(req.Id) ?? Guid.NewGuid(),
             ExerciseId = req.ExerciseId,
             SetNumber = req.SetNumber,
             WeightKg = req.WeightKg,
@@ -189,6 +211,20 @@ public class WorkoutController : ControllerBase
         _db.ExerciseSets.Remove(set);
         await _db.SaveChangesAsync();
         return NoContent();
+    }
+
+    private static Guid? ClientId(Guid? id) => id is { } v && v != Guid.Empty ? v : null;
+
+    /// <summary>Id başka bir kullanıcının satırına ait. 409: istemci aynı isteği sonsuza dek denemesin.</summary>
+    private ConflictObjectResult IdTaken() => Conflict(new { error = "Bu kayıt eklenemedi." });
+
+    /// <summary>İstemci saati yerel saate çevrilir; saati ileri olan telefon geleceğe kayıt açamaz.</summary>
+    private static DateTime LocalTime(DateTime? value)
+    {
+        var now = DateTime.Now;
+        if (value is not { } v) return now;
+        var local = v.Kind == DateTimeKind.Utc ? v.ToLocalTime() : v;
+        return local > now ? now : local;
     }
 
     // 9. GET /api/workout/exercise/{name}/history

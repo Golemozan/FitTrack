@@ -107,7 +107,7 @@ public class TemplatesController : ControllerBase
         var session = await _db.WorkoutSessions
             .Include(w => w.Exercises.OrderBy(e => e.CreatedAt).ThenBy(e => e.Id)).ThenInclude(e => e.Sets)
             .Where(w => w.LoggedAt >= day && w.LoggedAt < day.AddDays(1))
-            .OrderByDescending(w => w.LoggedAt)
+            .OrderByDescending(w => w.Exercises.Any()).ThenByDescending(w => w.LoggedAt) // GetToday ile aynı seans
             .FirstOrDefaultAsync(ct);
         if (session is null)
         {

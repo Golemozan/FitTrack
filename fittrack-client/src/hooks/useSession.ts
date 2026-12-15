@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi, type Session } from "../api/auth";
+import { clearSnapshots, saveSnapshot, SESSION_URL } from "../offline/snapshots";
 
 export const SESSION_KEY = ["session"] as const;
 
@@ -23,6 +24,9 @@ export function useResetSession() {
     (next: Session | null) => {
       // `qc.clear()` DEĞİL: oturum sorgusunu da siler, `useSession` gözlemcisi silinmiş sorguya
       // bağlı kalır ve yeni değeri hiç görmez (giriş başarılı, ekran giriş formunda takılı kalır).
+      // Gönderilmemiş setler kalır (kullanıcıya özel kuyrukta): oturum düştü diye antrenman kaybolmasın.
+      clearSnapshots();
+      if (next) saveSnapshot(SESSION_URL, next);
       qc.setQueryData(SESSION_KEY, next);
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== SESSION_KEY[0] });
       qc.getMutationCache().clear();

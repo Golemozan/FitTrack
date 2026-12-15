@@ -61,16 +61,10 @@ export default function AddExerciseSheet({
   }, [groups, filter, search]);
 
   const add = (name: string, muscleGroup: string) => {
-    addExercise.mutate(
-      { workoutSessionId: sessionId, name, muscleGroup },
-      {
-        onSuccess: () => {
-          toast.success(`${name} eklendi`);
-          close();
-        },
-        onError: () => toast.error("Egzersiz eklenemedi"),
-      }
-    );
+    if (!shown) return; // kapanırken ikinci dokunuş aynı hareketi bir daha eklemesin
+    addExercise.mutate({ workoutSessionId: sessionId, name, muscleGroup });
+    toast.success(`${name} eklendi`);
+    close();
   };
 
   if (!open) return null;
@@ -143,7 +137,6 @@ export default function AddExerciseSheet({
                       <button
                         key={ex}
                         onClick={() => add(ex, g.muscleGroup)}
-                        disabled={addExercise.isPending}
                         className="flex min-h-[3rem] items-center rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-left text-sm font-medium text-neutral-200 transition-colors hover:bg-white/[0.08] disabled:opacity-40"
                       >
                         {ex}

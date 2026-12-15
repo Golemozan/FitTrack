@@ -4,6 +4,7 @@ import { useApplyTemplate, useDeleteTemplate, useSaveTemplate, useTemplates } fr
 import { useTodaySession } from "../hooks/useWorkout";
 import { useToast } from "../hooks/useToast";
 import { Skeleton } from "./ui";
+import type { WorkoutTemplate } from "../types";
 
 const norm = (s: string) => s.trim().toLocaleLowerCase("tr");
 
@@ -43,9 +44,9 @@ export default function TemplatesBar() {
     return session.name.startsWith("Antrenman -") ? "" : session.name;
   };
 
-  const onApply = (id: string, tname: string) =>
-    apply.mutate(id, {
-      onSuccess: () => toast.success(`${tname} yüklendi — kiloları düzelt, sonra Güne kaydet`),
+  const onApply = (t: WorkoutTemplate) =>
+    apply.mutate(t, {
+      onSuccess: () => toast.success(`${t.name} yüklendi — kiloları düzelt, sonra Güne kaydet`),
       onError: (e) => toast.error(errorText(e, "Antrenman yüklenemedi")),
     });
 
@@ -132,7 +133,7 @@ export default function TemplatesBar() {
                 <p className="relative mt-2 line-clamp-2 min-h-8 text-[11px] leading-4 text-snow/70">{t.exercises.map((e) => e.name).join(" · ")}</p>
                 <button
                   type="button"
-                  onClick={() => onApply(t.id, t.name)}
+                  onClick={() => onApply(t)}
                   disabled={apply.isPending}
                   className="relative mt-3 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-snow text-sm font-semibold text-navy transition-[filter] hover:brightness-95 disabled:opacity-50"
                 >

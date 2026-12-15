@@ -8,7 +8,7 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import Overlay from "../components/Overlay";
 import { HabitEditor } from "../components/Habits";
 import { AchievementCelebration, AchievementsSheet } from "../components/Achievements";
-import { RestTimerProvider } from "../components/RestTimer";
+import OfflineBanner from "../components/OfflineBanner";
 import WeeklySummary from "../components/WeeklySummary";
 import AccountSection from "../sections/AccountSection";
 import CheckInSection from "../sections/CheckInSection";
@@ -50,7 +50,6 @@ export default function AppShell() {
 
   return (
     <SheetContext.Provider value={{ open }}>
-      <RestTimerProvider>
       <div className="min-h-dvh lg:grid lg:grid-cols-[var(--rail-width)_minmax(0,1fr)]">
         <aside className="sticky top-0 hidden h-dvh flex-col px-4 py-6 lg:flex">
           <Brand />
@@ -90,6 +89,7 @@ export default function AppShell() {
           className="mx-auto w-full pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+2rem)] lg:pb-12"
           style={{ maxWidth: "var(--content-max)", paddingInline: "var(--space-page-x)", paddingTop: "var(--space-page-y)" }}
         >
+          <OfflineBanner />
           <ErrorBoundary label="Sayfa">
             <Outlet />
           </ErrorBoundary>
@@ -149,7 +149,6 @@ export default function AppShell() {
           <CoachSheet aiEnabled={session?.aiEnabled ?? false} onAddKey={() => setSheet("account")} onHistory={() => setSheet("history")} />
         </ErrorBoundary>
       </Overlay>
-      </RestTimerProvider>
     </SheetContext.Provider>
   );
 }

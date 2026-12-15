@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { achievementsApi, habitsApi, homeLayoutApi, summaryApi, templatesApi } from "../api/habits";
-import type { Habit, HabitRequest, HomeWidget } from "../types";
+import { applyTemplate } from "../offline/applyTemplate";
+import { flush } from "../offline/outbox";
+import type { Habit, HabitRequest, HomeWidget, WorkoutTemplate } from "../types";
 
 const HABITS = ["habits"] as const;
 
@@ -52,14 +54,21 @@ export function useTemplates() {
 export function useSaveTemplate() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, sessionId }: { name: string; sessionId: string }) => templatesApi.save(name, sessionId),
+    mutationFn: async ({ name, sessionId }: { name: string; sessionId: string }) => {
+      await flush(); // sunucu şablonu kendi kopyasından çıkarır; bekleyen setler önce gitsin
+      return templatesApi.save(name, sessionId);
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["workout", "templates"] }),
   });
 }
 
 export function useApplyTemplate() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => templatesApi.apply(id), onSuccess: () => qc.invalidateQueries({ queryKey: ["workout"] }) });
+  return useMutation({
+    networkMode: "always",
+    mutationFn: (t: WorkoutTemplate) => applyTemplate(qc, t),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["workout"] }),
+  });
 }
 
 export function useDeleteTemplate() {

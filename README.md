@@ -211,6 +211,18 @@ artık çalışmaz**.
 
 ---
 
+## PWA ve çevrimdışı antrenman
+
+Telefonda ana ekrana eklenir (`vite-plugin-pwa`; service worker yalnız arayüz dosyalarını tutar, `/api`'ye dokunmaz).
+Antrenman kayıtları (`src/offline/outbox.ts`) önce cihaza yazılır, sonra sırayla sunucuya gider; internet varken de
+aynı yol işler. Kimlikleri cihaz üretir: cevabı kaybolan istek tekrarlanınca sunucu ikinci satır açmaz.
+
+- **Çevrimdışı çalışan:** hareket/set ekleme, düzeltme, silme, *Güne kaydet*, kayıtlı antrenmanı *Yükle*.
+- **Çalışmayan:** besin, kilo, durum girişi, koç, antrenmanı isimle kaydetme.
+- **Cihazda duran veri:** son GET cevapları (`src/offline/snapshots.ts`), koç/hesap/başarım hariç. Çıkışta ve oturum
+  düşünce silinir; gönderilmemiş setler kullanıcıya özel kuyrukta kalır.
+- Yeni sürüm, deploy'dan sonraki ikinci açılışta görünür (ilk açılış yenisini arka planda indirir).
+
 ## Testler
 
 ```powershell

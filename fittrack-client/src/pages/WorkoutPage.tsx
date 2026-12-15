@@ -2,7 +2,7 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import TemplatesBar from "../components/Templates";
 import WorkoutSection from "../sections/WorkoutSection";
 
-/** Antrenman sayfası: üstte şablonlar, altında bugünün seansı. Set tamamlanınca dinlenme sayacı başlar. */
+/** Antrenman sayfası: üstte şablonlar, altında bugünün seansı. */
 export default function WorkoutPage() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5">

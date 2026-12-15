@@ -20,6 +20,9 @@ const queryClient = new QueryClient({
   }),
   defaultOptions: {
     queries: {
+      // Varsayılan mod çevrimdışıyken isteği hiç başlatmaz, ekran yükleniyorda kalır. Bizde istek
+      // düşer ve cihazdaki kopya döner (api/axios.ts). Dönüşte tazeleme: offline/useOfflineSync.
+      networkMode: "always",
       retry: 0, // fail fast — no long hang when the API is unreachable
       refetchOnWindowFocus: false,
       // Serve cache instantly on navigation; don't re-fetch/flash skeletons on remount.

@@ -1,5 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { workoutApi } from "../api/workout";
+import { isUnreachable } from "../offline/connection";
+import { applyOp, applyPending, enqueue, type WorkoutOp } from "../offline/outbox";
 import type {
   AddExerciseRequest,
   AddSetRequest,
@@ -8,10 +11,21 @@ import type {
   WorkoutSession,
 } from "../types";
 
-const TODAY_KEY = ["workout", "today"] as const;
+export const TODAY_KEY = ["workout", "today"] as const;
 
 export function useTodaySession() {
-  return useQuery({ queryKey: ["workout", "today"], queryFn: workoutApi.today });
+  return useQuery({
+    queryKey: TODAY_KEY,
+    queryFn: async () => {
+      let saved: WorkoutSession | null = null;
+      try {
+        saved = await workoutApi.today();
+      } catch (err) {
+        if (!isUnreachable(err)) throw err; // ulaşılamıyor ve bugüne ait kopya yok: sıfırdan başlanır
+      }
+      return applyPending(saved); // sunucunun henüz görmediği değişiklikler ekrandan silinmesin
+    },
+  });
 }
 
 export function useRecentSessions(limit = 10) {
@@ -38,111 +52,38 @@ export function useExerciseHistory(name: string, enabled = true) {
   });
 }
 
-function useWorkoutInvalidate() {
+/** Değişikliği ekrana hemen, sunucuya kuyruktan yazar (bkz. offline/outbox). */
+export function commitOp(qc: QueryClient, op: WorkoutOp) {
+  qc.setQueryData<WorkoutSession | null>(TODAY_KEY, (cur) => applyOp(cur ?? null, op));
+  enqueue(op);
+}
+
+/** `mutate` hemen biter ve başarısız olmaz; sunucunun reddettiği kayıt sonradan toast ile bildirilir. */
+function useQueued<V>(toOp: (vars: V) => WorkoutOp) {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: ["workout"] });
+  // toOp modül düzeyinde sabit bir fonksiyon; kimliği değişmez.
+  return useMemo(() => ({ mutate: (vars: V) => commitOp(qc, toOp(vars)) }), [qc, toOp]);
 }
 
-export function useCreateSession() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: (name: string) => workoutApi.createSession({ name }),
-    onSuccess: invalidate,
-  });
-}
+const newId = () => crypto.randomUUID();
 
-export function useRenameSession() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) =>
-      workoutApi.renameSession(id, { name }),
-    onSuccess: invalidate,
-  });
-}
-
+export const createSessionOp = (name: string): WorkoutOp & { t: "session.create" } =>
+  ({ t: "session.create", id: newId(), name, loggedAt: new Date().toISOString() });
+export const addExerciseOp = (body: AddExerciseRequest): WorkoutOp & { t: "exercise.add" } =>
+  ({ t: "exercise.add", ...body, id: newId() });
+export const addSetOp = (body: AddSetRequest): WorkoutOp => ({ t: "set.add", ...body, id: newId() });
 /** Antrenmanı güne kaydet: tekrarı girilmiş bütün setler tek seferde tamamlanır. */
-export function useCompleteSession() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: (id: string) => workoutApi.completeSession(id),
-    onSuccess: invalidate,
-  });
-}
+const completeSessionOp = (id: string): WorkoutOp => ({ t: "session.complete", id });
+const updateExerciseOp = ({ id, body }: { id: string; body: UpdateExerciseRequest }): WorkoutOp => ({ t: "exercise.update", id, ...body });
+const deleteExerciseOp = (id: string): WorkoutOp => ({ t: "exercise.delete", id });
+const updateSetOp = ({ id, body }: { id: string; body: UpdateSetRequest }): WorkoutOp => ({ t: "set.update", id, ...body });
+const deleteSetOp = (id: string): WorkoutOp => ({ t: "set.delete", id });
 
-export function useDeleteSession() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: (id: string) => workoutApi.deleteSession(id),
-    onSuccess: invalidate,
-  });
-}
-
-export function useUpdateExercise() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: UpdateExerciseRequest }) =>
-      workoutApi.updateExercise(id, body),
-    onSuccess: invalidate,
-  });
-}
-
-export function useAddExercise() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: (body: AddExerciseRequest) => workoutApi.addExercise(body),
-    onSuccess: invalidate,
-  });
-}
-
-export function useDeleteExercise() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: (id: string) => workoutApi.deleteExercise(id),
-    onSuccess: invalidate,
-  });
-}
-
-export function useAddSet() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: (body: AddSetRequest) => workoutApi.addSet(body),
-    onSuccess: invalidate,
-  });
-}
-
-export function useUpdateSet() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: UpdateSetRequest }) =>
-      workoutApi.updateSet(id, body),
-    // Optimistically patch the set in today's session cache (instant ✓ toggle / edits).
-    onMutate: async ({ id, body }) => {
-      await qc.cancelQueries({ queryKey: TODAY_KEY });
-      const prev = qc.getQueryData<WorkoutSession | null>(TODAY_KEY);
-      qc.setQueryData<WorkoutSession | null>(TODAY_KEY, (cur) =>
-        cur
-          ? {
-              ...cur,
-              exercises: cur.exercises.map((ex) => ({
-                ...ex,
-                sets: ex.sets.map((s) => (s.id === id ? { ...s, ...body } : s)),
-              })),
-            }
-          : cur
-      );
-      return { prev };
-    },
-    onError: (_e, _v, ctx) => {
-      if (ctx?.prev !== undefined) qc.setQueryData(TODAY_KEY, ctx.prev);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["workout"] }),
-  });
-}
-
-export function useDeleteSet() {
-  const invalidate = useWorkoutInvalidate();
-  return useMutation({
-    mutationFn: (id: string) => workoutApi.deleteSet(id),
-    onSuccess: invalidate,
-  });
-}
+export const useCreateSession = () => useQueued(createSessionOp);
+export const useCompleteSession = () => useQueued(completeSessionOp);
+export const useAddExercise = () => useQueued(addExerciseOp);
+export const useUpdateExercise = () => useQueued(updateExerciseOp);
+export const useDeleteExercise = () => useQueued(deleteExerciseOp);
+export const useAddSet = () => useQueued(addSetOp);
+export const useUpdateSet = () => useQueued(updateSetOp);
+export const useDeleteSet = () => useQueued(deleteSetOp);

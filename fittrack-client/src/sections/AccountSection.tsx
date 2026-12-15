@@ -16,6 +16,7 @@ import { accountApi, apiError, type Session, type TelegramStatus } from "../api/
 import { FieldError, FormError } from "../components/AuthScreen";
 import { SectionHeader } from "../components/SectionHeader";
 import { Button, Card, Chip, EmptyState, Input, ListSkeleton } from "../components/ui";
+import { clearOutbox } from "../offline/outbox";
 import { SESSION_KEY, useLogout, useResetSession, useSession } from "../hooks/useSession";
 import { useToast } from "../hooks/useToast";
 
@@ -349,7 +350,10 @@ function DangerCard() {
 
   const del = useMutation({
     mutationFn: () => accountApi.deleteAccount(pass),
-    onSuccess: () => resetSession(null),
+    onSuccess: () => {
+      clearOutbox();
+      resetSession(null);
+    },
     onError: (e) => setError(apiError(e, "Hesap silinemedi.")),
   });
 

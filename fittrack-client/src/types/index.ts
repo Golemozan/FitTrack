@@ -116,11 +116,15 @@ export interface UpdateGoalsRequest {
 
 // ---- Workout DTOs ----
 
+/* `id` cihazda üretilir: tekrar gönderilen istek ikinci satır açmaz (bkz. offline/outbox). */
 export interface CreateSessionRequest {
+  id?: string;
+  loggedAt?: string;
   name: string;
 }
 
 export interface AddExerciseRequest {
+  id?: string;
   workoutSessionId: string;
   name: string;
   muscleGroup: string;
@@ -132,6 +136,7 @@ export interface UpdateExerciseRequest {
 }
 
 export interface AddSetRequest {
+  id?: string;
   exerciseId: string;
   setNumber: number;
   weightKg: number;

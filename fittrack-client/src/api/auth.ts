@@ -1,5 +1,6 @@
 import axios from "axios";
 import api, { UNAUTHORIZED_EVENT } from "./axios";
+import { clearSnapshots } from "../offline/snapshots";
 
 // Oturum HttpOnly çerezde durur — JavaScript onu hiç görmez, localStorage'da parola/anahtar tutulmaz.
 // Sunucu tarafı: AuthController + AccountController.
@@ -33,7 +34,10 @@ export const authApi = {
     try {
       return (await api.get<Session>("/auth/me")).data;
     } catch (err) {
-      if (axios.isAxiosError(err) && err.response?.status === 401) return null;
+      if (axios.isAxiosError(err) && err.response?.status === 401) {
+        clearSnapshots(); // oturum bitmiş: cihazdaki kopyalar sonraki çevrimdışı açılışta görünmesin
+        return null;
+      }
       throw err;
     }
   },

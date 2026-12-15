@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Check, CheckCheck, Dumbbell, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   useAddSet,
@@ -15,7 +14,7 @@ import {
 } from "../hooks/useWorkout";
 import { useToast } from "../hooks/useToast";
 import AddExerciseSheet from "../components/AddExerciseSheet";
-import { useRestTimer } from "../components/RestTimer";
+import { isOffline } from "../offline/connection";
 import { Card, Chip, EmptyState, IconButton, ListSkeleton, SectionTitle } from "../components/ui";
 import { SectionHeader } from "../components/SectionHeader";
 import type { Exercise, ExerciseSet } from "../types";
@@ -30,8 +29,7 @@ const SET_GRID = "grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_auto] item
 export default function WorkoutSection() {
   const today = useTodaySession();
   const recent = useRecentSessions(10);
-  const { mutate: createSession, isPending: isCreatingSession } = useCreateSession();
-  const toast = useToast();
+  const { mutate: createSession } = useCreateSession();
   const [sheetOpen, setSheetOpen] = useState(false);
   const didAutoStart = useRef(false);
 
@@ -39,18 +37,14 @@ export default function WorkoutSection() {
 
   useEffect(() => {
     if (didAutoStart.current) return;
-    if (today.isLoading || session || isCreatingSession) return;
+    // Yalnız "bugün antrenman yok" cevabı gelince aç. Hata "yok" demek değildir: ikinci seans açılırdı.
+    if (!today.isSuccess || session) return;
 
     didAutoStart.current = true;
-    createSession(`Antrenman - ${new Date().toLocaleDateString("tr-TR")}`, {
-      onError: () => {
-        toast.error("Seans oluşturulamadı");
-        didAutoStart.current = false;
-      },
-    });
-  }, [today.isLoading, session, isCreatingSession, createSession, toast]);
+    createSession(`Antrenman - ${new Date().toLocaleDateString("tr-TR")}`);
+  }, [today.isSuccess, session, createSession]);
 
-  const isLoading = today.isLoading || isCreatingSession;
+  const isLoading = today.isLoading;
 
   return (
     <section id="antrenman" className="scroll-mt-24">
@@ -73,7 +67,7 @@ export default function WorkoutSection() {
           ) : !session ? (
             <Card>
               {/* A real failure — kept visually distinct from an empty workout. */}
-              <EmptyState icon={X} tone="error" title="Seans oluşturulamadı">
+              <EmptyState icon={X} tone="error" title="Antrenman açılamadı">
                 Bağlantıyı kontrol et, sonra kapatıp tekrar aç.
               </EmptyState>
             </Card>
@@ -137,7 +131,6 @@ export default function WorkoutSection() {
 function SaveDayBar({ sessionId, exercises }: { sessionId: string; exercises: Exercise[] }) {
   const complete = useCompleteSession();
   const toast = useToast();
-  const qc = useQueryClient();
   const sets = exercises.flatMap((e) => e.sets).filter((s) => s.reps > 0);
   const done = sets.filter((s) => s.isCompleted).length;
   const allDone = sets.length > 0 && done === sets.length;
@@ -156,15 +149,10 @@ function SaveDayBar({ sessionId, exercises }: { sessionId: string; exercises: Ex
       ) : (
         <button
           type="button"
-          disabled={complete.isPending}
-          onClick={async () => {
-            // Kilo alanından doğrudan buraya dokunulursa alanın blur kaydı (isCompleted: false) hâlâ
-            // yoldadır; tamamlamadan sonra varırsa o seti geri açar. Önce bekleyen kayıtlar bitsin.
-            while (qc.isMutating() > 0) await new Promise((r) => setTimeout(r, 50));
-            complete.mutate(sessionId, {
-              onSuccess: () => toast.success("Antrenman bugüne kaydedildi"),
-              onError: () => toast.error("Kaydedilemedi"),
-            });
+          onClick={() => {
+            // Kilo alanından doğrudan buraya dokunulsa da sıra bozulmaz: alanın blur kaydı kuyruğa önce girer.
+            complete.mutate(sessionId);
+            toast.success(isOffline() ? "Bu cihaza kaydedildi, bağlantı gelince gönderilecek" : "Antrenman bugüne kaydedildi");
           }}
           className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-semibold text-accentink transition-[filter] hover:brightness-95 disabled:opacity-50"
         >
@@ -187,10 +175,8 @@ function ExerciseCard({ exercise, sessionId }: { exercise: Exercise; sessionId: 
   const saveName = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    updateExercise.mutate(
-      { id: exercise.id, body: { name: trimmed, muscleGroup: exercise.muscleGroup } },
-      { onSuccess: () => setEditing(false) }
-    );
+    updateExercise.mutate({ id: exercise.id, body: { name: trimmed, muscleGroup: exercise.muscleGroup } });
+    setEditing(false);
   };
 
   const ghost = useMemo(() => {
@@ -317,7 +303,6 @@ function ExerciseCard({ exercise, sessionId }: { exercise: Exercise; sessionId: 
 
       <button
         onClick={addNext}
-        disabled={addSet.isPending}
         className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] font-medium text-accentfg transition-colors hover:bg-accent/10 disabled:opacity-40"
       >
         <Plus size={15} /> Set Ekle
@@ -329,15 +314,15 @@ function ExerciseCard({ exercise, sessionId }: { exercise: Exercise; sessionId: 
 function SetRow({ set, ghost }: { set: ExerciseSet; ghost?: ExerciseSet }) {
   const updateSet = useUpdateSet();
   const deleteSet = useDeleteSet();
-  const timer = useRestTimer();
   const [weight, setWeight] = useState(set.weightKg ? String(set.weightKg) : "");
   const [reps, setReps] = useState(set.reps ? String(set.reps) : "");
 
-  const commit = (completed = set.isCompleted) =>
-    updateSet.mutate({
-      id: set.id,
-      body: { weightKg: Number(weight) || 0, reps: Number(reps) || 0, isCompleted: completed },
-    });
+  const commit = (completed = set.isCompleted) => {
+    const body = { weightKg: Number(weight) || 0, reps: Number(reps) || 0, isCompleted: completed };
+    // Alandan değiştirmeden çıkmak kayıt değildir; kuyruğu boş isteklerle doldurmasın.
+    if (body.weightKg === set.weightKg && body.reps === set.reps && body.isCompleted === set.isCompleted) return;
+    updateSet.mutate({ id: set.id, body });
+  };
 
   // Height, not vertical padding — keeps the field exactly as tall as the 36px
   // buttons beside it so the row reads as one aligned band.
@@ -372,13 +357,7 @@ function SetRow({ set, ghost }: { set: ExerciseSet; ghost?: ExerciseSet }) {
           icon={Check}
           size={15}
           tone={set.isCompleted ? "active" : "default"}
-          onClick={() => {
-            const completing = !set.isCompleted;
-            commit(completing);
-            // Set bitti → dinlenme başlar; işaret geri alındıysa sayaç da kapanır.
-            if (completing) timer.start();
-            else timer.stop();
-          }}
+          onClick={() => commit(!set.isCompleted)}
           aria-label={set.isCompleted ? "Tamamlandı işaretini kaldır" : "Tamamlandı işaretle"}
         />
         <IconButton

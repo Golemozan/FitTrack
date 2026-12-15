@@ -50,13 +50,20 @@ public class UpdateGoalsRequest
 
 // ---- Workout DTOs ----
 
+// Id (seans, hareket, set): istemci üretebilir. Çevrimdışı kayıt sunucuya sonradan gider ve cevabı
+// kaybolan istek tekrarlanır; aynı Id ikinci kez gelince yeni satır açılmaz, var olan döner.
+
 public class CreateSessionRequest
 {
+    public Guid? Id { get; set; }
+    /// <summary>Antrenmanın gerçek saati; kayıt ertesi gün gönderilse bile doğru güne düşsün. Boşsa şimdi.</summary>
+    public DateTime? LoggedAt { get; set; }
     public string Name { get; set; } = string.Empty;
 }
 
 public class AddExerciseRequest
 {
+    public Guid? Id { get; set; }
     public Guid WorkoutSessionId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string MuscleGroup { get; set; } = string.Empty;
@@ -71,6 +78,7 @@ public class UpdateExerciseRequest
 
 public class AddSetRequest
 {
+    public Guid? Id { get; set; }
     public Guid ExerciseId { get; set; }
     public int SetNumber { get; set; }
     public double WeightKg { get; set; }
