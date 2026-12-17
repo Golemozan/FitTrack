@@ -59,7 +59,6 @@ public static class ReportPdf
             Workouts(col, d);
             CheckIns(col, d);
             Habits(col, d);
-            Extras(col, d);
         });
 
         page.Footer().PaddingTop(8).Row(row =>
@@ -115,33 +114,13 @@ public static class ReportPdf
             ("Boy", Unit(height, "cm"), ""),
             ("Hedef kilo", Unit(d.Profile?.TargetWeightKg, "kg"), d.Profile?.TargetWeightKg is { } t && current is { } w ? $"fark {Signed(w - t, "kg")}" : ""),
             ("Vücut kitle indeksi", bmi is null ? "—" : Num(bmi.Value), ""),
-            ("En düşük / en yüksek", d.Weights.Count > 0 ? $"{Num(d.Weights.Min(x => x.WeightKg))} / {Num(d.Weights.Max(x => x.WeightKg))}" : "—", "kg"));
+            ("Ortalama kilo", d.Weights.Count > 0 ? $"{Num(d.Weights.Average(x => x.WeightKg))} kg" : "—", $"{d.Weights.Count} tartı"));
 
         if (d.Weights.Count > 1)
         {
-            Sub(col, "Kilo grafiği");
-            Chart(col, d.Weights.Select(w => (w.LoggedAt, w.WeightKg)).ToList(), d.From, d.To);
+            LineChart(col, "Kilo (kg)", d.Weights.Select(x => (x.LoggedAt, x.WeightKg)).ToList(), d.From, d.To);
         }
-
-        if (d.Weights.Count > 0)
-        {
-            Sub(col, "Tüm tartılar");
-            double? previous = null;
-            var rows = d.Weights.Select(w =>
-            {
-                var diff = previous is null ? "" : Signed(w.WeightKg - previous.Value, "kg");
-                previous = w.WeightKg;
-                return new[] { Date(w.LoggedAt), $"{Num(w.WeightKg)} kg", diff, w.Notes ?? "" };
-            });
-            Table(col, new[] { -80f, -60f, -60f, 1f }, new[] { "Tarih", "Kilo", "Fark", "Not" }, rows);
-        }
-        else Empty(col, "Bu dönemde tartı kaydı yok.");
-
-        if (d.Measurements.Count == 0)
-        {
-            Empty(col, "Bu dönemde mezura ölçüsü yok.");
-            return;
-        }
+        else Empty(col, "Kilo grafiği için en az iki tartı gerekir.");
 
         var fields = new (string Label, Func<BodyMeasurement, double?> Get)[]
         {
@@ -149,29 +128,30 @@ public static class ReportPdf
             ("Boyun (cm)", m => m.NeckCm), ("Kol (cm)", m => m.ArmCm), ("Bacak (cm)", m => m.ThighCm),
             ("Baldır (cm)", m => m.CalfCm), ("Yağ oranı (%)", m => m.BodyFatPct),
         };
+        var series = fields
+            .Select(f => (f.Label, Points: d.Measurements.Where(m => f.Get(m).HasValue).Select(m => (m.LoggedAt, f.Get(m)!.Value)).ToList()))
+            .Where(f => f.Points.Count > 0).ToList();
+        if (series.Count == 0) return;
 
-        Sub(col, "Ölçü değişimi");
+        Sub(col, "Ölçüler");
         Table(col, new[] { 1f, -90f, -90f, -90f }, new[] { "Ölçü", "İlk", "Son", "Değişim" },
-            fields.Select(f => (f.Label, Values: d.Measurements.Select(f.Get).Where(v => v.HasValue).Select(v => v!.Value).ToList()))
-                .Where(f => f.Values.Count > 0)
-                .Select(f => new[] { f.Label, Num(f.Values[0]), Num(f.Values[^1]), f.Values.Count > 1 ? Signed(f.Values[^1] - f.Values[0], "") : "—" }));
-
-        Sub(col, "Tüm ölçüler");
-        Table(col, new[] { -62f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f },
-            new[] { "Tarih", "Bel", "Göğüs", "Kalça", "Boyun", "Kol", "Bacak", "Baldır", "Yağ %" },
-            d.Measurements.Select(m => fields.Select(f => f.Get(m) is { } v ? Num(v) : "—").Prepend(Date(m.LoggedAt)).ToArray()));
-
-        var notes = d.Measurements.Where(m => !string.IsNullOrWhiteSpace(m.Notes)).ToList();
-        if (notes.Count > 0)
-            Table(col, new[] { -80f, 1f }, new[] { "Tarih", "Ölçü notu" }, notes.Select(m => new[] { Date(m.LoggedAt), m.Notes! }));
+            series.Select(f => new[]
+            {
+                f.Label, Num(f.Points[0].Item2), Num(f.Points[^1].Item2),
+                f.Points.Count > 1 ? Signed(f.Points[^1].Item2 - f.Points[0].Item2, "") : "—",
+            }));
+        foreach (var f in series.Where(f => f.Points.Count > 1 && (f.Label.StartsWith("Bel") || f.Label.StartsWith("Yağ"))))
+        {
+            LineChart(col, f.Label, f.Points, d.From, d.To);
+        }
     }
 
     // ---- Beslenme ----
 
-    private sealed record Day(DateTime Date, double Calories, double Protein, double Carbs, double Fat, List<MealEntry> Meals);
+    private sealed record Day(DateTime Date, double Calories, double Protein, double Carbs, double Fat);
 
     private static List<Day> MealDays(ReportData d) => d.Meals.GroupBy(m => m.LoggedAt.Date).OrderBy(g => g.Key)
-        .Select(g => new Day(g.Key, g.Sum(x => x.Calories), g.Sum(x => x.Protein), g.Sum(x => x.Carbs), g.Sum(x => x.Fat), g.ToList()))
+        .Select(g => new Day(g.Key, g.Sum(x => x.Calories), g.Sum(x => x.Protein), g.Sum(x => x.Carbs), g.Sum(x => x.Fat)))
         .ToList();
 
     private static void Nutrition(ColumnDescriptor col, ReportData d)
@@ -199,22 +179,11 @@ public static class ReportPdf
         if (g is { ProteinGoal: > 0 })
             col.Item().Text($"Protein hedefinin en az %90'ına ulaşılan gün: {days.Count(x => x.Protein >= g.ProteinGoal * 0.9)} / {days.Count}");
 
-        Sub(col, "Gün gün toplamlar");
-        Table(col, new[] { 1f, -50f, -70f, -60f, -60f, -60f }, new[] { "Tarih", "Kayıt", "Kalori", "Protein", "Karb.", "Yağ" },
-            days.Select(x => new[] { DateWithWeekday(x.Date), x.Meals.Count.ToString(Tr), Int(x.Calories), Int(x.Protein), Int(x.Carbs), Int(x.Fat) }));
-
-        Sub(col, "Yenen her şey");
-        foreach (var day in days)
-        {
-            col.Item().EnsureSpace(60).PaddingTop(4).Text($"{DateWithWeekday(day.Date)}  ·  {Int(day.Calories)} kcal").Bold();
-            Table(col, new[] { -62f, -40f, 1f, -48f, -48f, -44f, -44f, -44f },
-                new[] { "Öğün", "Saat", "Besin", "Gram", "Kcal", "Prot.", "Karb.", "Yağ" },
-                day.Meals.OrderBy(m => m.MealType).ThenBy(m => m.LoggedAt).Select(m => new[]
-                {
-                    MealName(m.MealType), m.LoggedAt.ToString("HH:mm", Tr), m.FoodName,
-                    Int(m.Grams), Int(m.Calories), Num(m.Protein), Num(m.Carbs), Num(m.Fat),
-                }));
-        }
+        // Uzun dönemde gün gün çubuk okunmaz: haftalık ortalamaya geçilir. Kayıtsız gün ortalamayı düşürmez.
+        var weekly = total > 45;
+        var suffix = weekly ? "haftalık ortalama" : "gün gün";
+        BarChart(col, $"Kalori (kcal), {suffix}", Buckets(d, days.Select(x => (x.Date, x.Calories)), weekly, average: true), g?.CalorieGoal, d.From, d.To);
+        BarChart(col, $"Protein (g), {suffix}", Buckets(d, days.Select(x => (x.Date, x.Protein)), weekly, average: true), g?.ProteinGoal, d.From, d.To);
     }
 
     // ---- Antrenman ----
@@ -229,69 +198,50 @@ public static class ReportPdf
     private static void Workouts(ColumnDescriptor col, ReportData d)
     {
         Heading(col, "Antrenman");
-        if (d.Sessions.Count == 0)
+        var done = d.Sessions.SelectMany(s => s.Exercises.Select(e => (Session: s, Exercise: e, Sets: e.Sets.Where(x => x.IsCompleted).ToList())))
+            .Where(x => x.Sets.Count > 0).ToList();
+        if (done.Count == 0)
         {
-            Empty(col, "Bu dönemde antrenman kaydı yok.");
+            Empty(col, "Bu dönemde tamamlanan set yok.");
             return;
         }
 
-        var done = d.Sessions.SelectMany(s => s.Exercises.Select(e => (Session: s, Exercise: e, Sets: e.Sets.Where(x => x.IsCompleted).ToList())))
-            .Where(x => x.Sets.Count > 0).ToList();
+        var sessions = done.Select(x => x.Session.Id).Distinct().Count();
+        var setCount = done.Sum(x => x.Sets.Count);
+        var volume = done.Sum(x => x.Sets.Sum(s => s.WeightKg * s.Reps));
+        Stats(col,
+            ("Antrenman başına set", Num(setCount / (double)sessions), ""),
+            ("Antrenman başına hacim", $"{Int(volume / sessions)} kg", ""),
+            ("Ortalama tekrar", Num(done.Sum(x => x.Sets.Sum(s => s.Reps)) / (double)setCount), "set başına"));
 
-        if (done.Count > 0)
+        var total = (d.To - d.From).Days + 1;
+        if (total > 7)
         {
-            Sub(col, "Kas grubuna göre");
-            Table(col, new[] { 1f, -90f, -90f, -110f }, new[] { "Kas grubu", "Set", "Tekrar", "Hacim (kg)" },
-                done.GroupBy(x => string.IsNullOrWhiteSpace(x.Exercise.MuscleGroup) ? "Diğer" : x.Exercise.MuscleGroup)
-                    .OrderByDescending(g => g.Sum(x => x.Sets.Count))
-                    .Select(g => new[]
-                    {
-                        g.Key, g.Sum(x => x.Sets.Count).ToString(Tr), g.Sum(x => x.Sets.Sum(s => s.Reps)).ToString(Tr),
-                        Int(g.Sum(x => x.Sets.Sum(s => s.WeightKg * s.Reps))),
-                    }));
-
-            Sub(col, "Hareket bazında gelişim");
-            Table(col, new[] { 1f, -40f, -82f, -82f, -82f, -54f }, new[] { "Hareket", "Seans", "İlk en iyi set", "Son en iyi set", "Dönem en iyisi", "1TM değişim" },
-                done.GroupBy(x => x.Exercise.Name.Trim().ToLower(Tr)).OrderBy(g => g.First().Exercise.Name, StringComparer.Create(Tr, true))
-                    .Select(g =>
-                    {
-                        var perSession = g.GroupBy(x => x.Session.Id).OrderBy(x => x.First().Session.LoggedAt)
-                            .Select(x => Best(x.SelectMany(y => y.Sets))).ToList();
-                        var first = perSession[0];
-                        var last = perSession[^1];
-                        var change = perSession.Count > 1 && OneRepMax(first) is { } a && OneRepMax(last) is { } b ? Signed(b - a, "kg") : "—";
-                        return new[]
-                        {
-                            g.First().Exercise.Name, perSession.Count.ToString(Tr), SetText(first), SetText(last), SetText(Best(perSession)), change,
-                        };
-                    }));
-            col.Item().Text("1TM: tahmini tek tekrar maksimumu (Epley formülü). Yalnız tamamlanan setler sayılır.").FontSize(7.5f).FontColor(Muted);
+            BarChart(col, "Haftalık hacim (kg)", Buckets(d, done.Select(x => (x.Session.LoggedAt.Date, x.Sets.Sum(s => s.WeightKg * s.Reps))), weekly: true, average: false), null, d.From, d.To);
         }
 
-        Sub(col, "Tüm antrenmanlar");
-        foreach (var session in d.Sessions)
-        {
-            var sets = CompletedSets(session).ToList();
-            col.Item().EnsureSpace(70).PaddingTop(4).Text(
-                $"{DateWithWeekday(session.LoggedAt)} {session.LoggedAt.ToString("HH:mm", Tr)}  ·  {session.Name}  ·  {sets.Count} set, {Int(sets.Sum(s => s.WeightKg * s.Reps))} kg").Bold();
-            if (session.Exercises.Count == 0)
+        Sub(col, "Kas grubuna göre set sayısı");
+        var groups = done.GroupBy(x => string.IsNullOrWhiteSpace(x.Exercise.MuscleGroup) ? "Diğer" : x.Exercise.MuscleGroup)
+            .Select(g => (Name: g.Key, Sets: g.Sum(x => x.Sets.Count))).OrderByDescending(g => g.Sets).ToList();
+        HorizontalBars(col, groups.Select(g => (g.Name, g.Sets / (double)groups[0].Sets, g.Sets.ToString(Tr))));
+
+        // Gelişim: hareketin ilk ve son seansındaki en iyi setin tahmini tek tekrar maksimumu.
+        var progress = done.GroupBy(x => x.Exercise.Name.Trim().ToLower(Tr))
+            .Select(g =>
             {
-                Empty(col, "Hareket eklenmemiş.");
-                continue;
-            }
-            Table(col, new[] { 1f, -90f, 2f }, new[] { "Hareket", "Kas grubu", "Setler (kg × tekrar)" },
-                session.Exercises.Select(e => new[]
-                {
-                    e.Name, e.MuscleGroup,
-                    e.Sets.Count == 0 ? "—" : string.Join("   ", e.Sets.Select(s => SetText(s) + (s.IsCompleted ? "" : " (yapılmadı)"))),
-                }));
-        }
+                var perSession = g.GroupBy(x => x.Session.Id).OrderBy(x => x.First().Session.LoggedAt)
+                    .Select(x => x.SelectMany(y => y.Sets).Max(s => OneRepMax(s))).Where(v => v.HasValue).Select(v => v!.Value).ToList();
+                return (g.First().Exercise.Name, Values: perSession);
+            })
+            .Where(x => x.Values.Count > 1)
+            .OrderByDescending(x => x.Values.Count).ThenBy(x => x.Name, StringComparer.Create(Tr, true))
+            .Take(10).ToList();
+        if (progress.Count == 0) return;
+        Sub(col, "Kuvvet gelişimi (tahmini tek tekrar maksimumu, ilk → son)");
+        var max = progress.Max(x => x.Values[^1]);
+        HorizontalBars(col, progress.Select(x => (x.Name, x.Values[^1] / max,
+            $"{Num(x.Values[0])} → {Num(x.Values[^1])} kg ({Signed(x.Values[^1] - x.Values[0], "")})")));
     }
-
-    private static ExerciseSet Best(IEnumerable<ExerciseSet> sets) =>
-        sets.OrderByDescending(s => OneRepMax(s) ?? 0).ThenByDescending(s => s.Reps).First();
-
-    private static string SetText(ExerciseSet s) => $"{Num(s.WeightKg)} × {s.Reps}";
 
     // ---- Durum ----
 
@@ -309,12 +259,14 @@ public static class ReportPdf
             ("Ortalama enerji", $"{Num(d.CheckIns.Average(c => c.Energy))} / 5", "1 bitkin, 5 enerjik"),
             ("Ortalama tokluk", $"{Num(d.CheckIns.Average(c => c.Hunger))} / 5", "1 çok aç, 5 çok tok"),
             ("Kayıt", d.CheckIns.Count.ToString(Tr), ""));
-        Table(col, new[] { -80f, -90f, -40f, -40f, -40f, 1f }, new[] { "Tarih", "Zaman", "Ruh", "Enerji", "Tokluk", "Not" },
-            d.CheckIns.Select(c => new[]
-            {
-                $"{Date(c.LoggedAt)} {c.LoggedAt.ToString("HH:mm", Tr)}", ContextName(c.Context),
-                c.Mood.ToString(Tr), c.Energy.ToString(Tr), c.Hunger.ToString(Tr), c.Note ?? "",
-            }));
+
+        // Uzun dönemde gün gün çizgi okunmaz: hafta başına bir nokta.
+        var weekly = (d.To - d.From).Days + 1 > 45;
+        var byDay = d.CheckIns.GroupBy(c => weekly ? d.From.AddDays((c.LoggedAt.Date - d.From).Days / 7 * 7) : c.LoggedAt.Date)
+            .OrderBy(g => g.Key).ToList();
+        if (byDay.Count < 2) return;
+        LineChart(col, weekly ? "Ruh hali, haftalık ortalama" : "Ruh hali", byDay.Select(g => (g.Key, g.Average(c => c.Mood))).ToList(), d.From, d.To);
+        LineChart(col, weekly ? "Enerji, haftalık ortalama" : "Enerji", byDay.Select(g => (g.Key, g.Average(c => c.Energy))).ToList(), d.From, d.To);
     }
 
     // ---- Alışkanlıklar ----
@@ -322,7 +274,7 @@ public static class ReportPdf
     private static void Habits(ColumnDescriptor col, ReportData d)
     {
         Heading(col, "Alışkanlıklar");
-        var rows = new List<string[]>();
+        var bars = new List<(string, double, string)>();
         foreach (var h in d.Habits)
         {
             var logs = d.HabitLogs.Where(l => l.HabitId == h.Id).ToDictionary(l => l.Day.Date, l => l.Count);
@@ -330,45 +282,13 @@ public static class ReportPdf
             var start = h.CreatedAt.Date;
             if (logs.Count > 0 && logs.Keys.Min() < start) start = logs.Keys.Min();
             if (start < d.From) start = d.From;
-            var total = Math.Max((d.To - start).Days + 1, 0);
-            if (total == 0) continue;
+            var total = (d.To - start).Days + 1;
+            if (total <= 0) continue;
             var done = logs.Count(l => l.Value >= h.Target);
-            rows.Add(new[]
-            {
-                h.Name + (h.IsArchived ? " (arşivde)" : ""),
-                $"{h.Target} {h.Unit}".Trim(),
-                $"{done} / {total} gün",
-                $"%{Int(100.0 * done / total)}",
-                Num(logs.Values.Sum() / (double)total),
-            });
+            bars.Add((h.Name, done / (double)total, $"%{Int(100.0 * done / total)} ({done} / {total} gün)"));
         }
-        if (rows.Count == 0) Empty(col, "Alışkanlık tanımlanmamış.");
-        else Table(col, new[] { 1f, -90f, -90f, -60f, -80f }, new[] { "Alışkanlık", "Günlük hedef", "Tamamlanan", "Oran", "Günlük ort." }, rows);
-    }
-
-    // ---- Notlar ve başarımlar ----
-
-    private static void Extras(ColumnDescriptor col, ReportData d)
-    {
-        if (d.Notes.Count > 0)
-        {
-            Heading(col, "Koç notları");
-            Table(col, new[] { -80f, -90f, 1f }, new[] { "Tarih", "Tür", "Not" },
-                d.Notes.Select(n => new[] { Date(n.CreatedAt), NoteName(n.Category), n.Content }));
-        }
-
-        var achievements = d.Achievements
-            .Select(a => (Row: a, Def: AchievementService.Defs.FirstOrDefault(x => x.Key == a.Key)))
-            .Where(a => a.Def is not null && a.Row.Tier <= a.Def.Tiers.Length)
-            .ToList();
-        if (achievements.Count == 0) return;
-        Heading(col, "Bu dönemde açılan başarımlar");
-        Table(col, new[] { -80f, -120f, -50f, 1f }, new[] { "Tarih", "Başarım", "Kademe", "Açıklama" },
-            achievements.Select(a => new[]
-            {
-                Date(a.Row.UnlockedAt), a.Def!.Title, a.Row.Tier.ToString(Tr),
-                string.Format(Tr, a.Def.Description, a.Def.Tiers[a.Row.Tier - 1].ToString("N0", Tr)),
-            }));
+        if (bars.Count == 0) Empty(col, "Alışkanlık tanımlanmamış.");
+        else HorizontalBars(col, bars);
     }
 
     // ---- Yapı taşları ----
@@ -414,37 +334,92 @@ public static class ReportPdf
                     table.Cell().BorderBottom(0.5f).BorderColor(Line).PaddingVertical(2.5f).PaddingHorizontal(3).Text(Printable(cell));
         });
 
-    private static void Chart(ColumnDescriptor col, List<(DateTime At, double Value)> points, DateTime from, DateTime to)
+    /// <summary>Gün ya da 7 günlük dilim başına bir değer; kayıt olmayan dilim boş (null) kalır.</summary>
+    private static List<double?> Buckets(ReportData d, IEnumerable<(DateTime Day, double Value)> values, bool weekly, bool average)
     {
-        const double w = 530, h = 130, pad = 6;
+        var size = weekly ? 7 : 1;
+        // Dilimler sondan sayılır: eksik kalan kısa dilim en başa düşer, son hafta tam olur.
+        var count = ((d.To - d.From).Days + size) / size;
+        var groups = values.GroupBy(v => count - 1 - (d.To - v.Day).Days / size)
+            .ToDictionary(g => g.Key, g => average ? g.Average(x => x.Value) : g.Sum(x => x.Value));
+        return Enumerable.Range(0, count).Select(i => groups.TryGetValue(i, out var v) ? v : (double?)null).ToList();
+    }
+
+    private const double ChartWidth = 530, ChartHeight = 100, ChartPad = 5;
+
+    private static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static StringBuilder Canvas()
+    {
+        var svg = new StringBuilder($"<svg xmlns='http://www.w3.org/2000/svg' width='{F(ChartWidth)}' height='{F(ChartHeight)}' viewBox='0 0 {F(ChartWidth)} {F(ChartHeight)}'>");
+        foreach (var y in new[] { ChartPad, ChartHeight / 2, ChartHeight - ChartPad })
+            svg.Append($"<line x1='0' x2='{F(ChartWidth)}' y1='{F(y)}' y2='{F(y)}' stroke='{Line}' stroke-width='1'/>");
+        return svg;
+    }
+
+    private static void Framed(ColumnDescriptor col, string title, StringBuilder svg, string top, string bottom, DateTime from, DateTime to) =>
+        col.Item().ShowEntire().Column(c =>
+        {
+            c.Item().PaddingTop(4).Text(title).FontSize(10).Bold();
+            c.Item().PaddingTop(3).Text(top).FontSize(7.5f).FontColor(Muted);
+            c.Item().Svg(svg.Append("</svg>").ToString());
+            c.Item().Row(r =>
+            {
+                r.RelativeItem().Text($"{bottom}  ·  {Date(from)}").FontSize(7.5f).FontColor(Muted);
+                r.RelativeItem().AlignRight().Text(Date(to)).FontSize(7.5f).FontColor(Muted);
+            });
+        });
+
+    private static void LineChart(ColumnDescriptor col, string title, List<(DateTime At, double Value)> points, DateTime from, DateTime to)
+    {
         var min = points.Min(p => p.Value);
         var max = points.Max(p => p.Value);
         if (max - min < 1) { min -= 0.5; max += 0.5; }
         var span = Math.Max((to - from).TotalDays, 1);
-        double X(DateTime at) => pad + (at.Date - from).TotalDays / span * (w - 2 * pad);
-        double Y(double v) => h - pad - (v - min) / (max - min) * (h - 2 * pad);
-        string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+        double X(DateTime at) => ChartPad + (at.Date - from).TotalDays / span * (ChartWidth - 2 * ChartPad);
+        double Y(double v) => ChartHeight - ChartPad - (v - min) / (max - min) * (ChartHeight - 2 * ChartPad);
 
-        var svg = new StringBuilder($"<svg xmlns='http://www.w3.org/2000/svg' width='{F(w)}' height='{F(h)}' viewBox='0 0 {F(w)} {F(h)}'>");
-        foreach (var y in new[] { pad, h / 2, h - pad })
-            svg.Append($"<line x1='0' x2='{F(w)}' y1='{F(y)}' y2='{F(y)}' stroke='{Line}' stroke-width='1'/>");
+        var svg = Canvas();
         svg.Append($"<polyline fill='none' stroke='{Ink}' stroke-width='1.8' stroke-linejoin='round' points='")
            .Append(string.Join(' ', points.Select(p => $"{F(X(p.At))},{F(Y(p.Value))}")))
            .Append("'/>");
         foreach (var p in points)
             svg.Append($"<circle cx='{F(X(p.At))}' cy='{F(Y(p.Value))}' r='2.2' fill='{Ink}'/>");
-        svg.Append("</svg>");
+        Framed(col, title, svg, Num(max), Num(min), from, to);
+    }
 
-        col.Item().ShowEntire().Column(c =>
-        {
-            c.Item().Text($"{Num(max)} kg").FontSize(7.5f).FontColor(Muted);
-            c.Item().Svg(svg.ToString());
-            c.Item().Row(r =>
+    /// <summary>Sıfırdan başlayan çubuklar; hedef varsa kesik çizgi.</summary>
+    private static void BarChart(ColumnDescriptor col, string title, List<double?> values, double? goal, DateTime from, DateTime to)
+    {
+        var max = Math.Max(values.Max() ?? 0, goal ?? 0);
+        if (max <= 0) max = 1;
+        double Y(double v) => ChartHeight - ChartPad - Math.Max(v, 0) / max * (ChartHeight - 2 * ChartPad);
+        var slot = ChartWidth / values.Count;
+
+        var svg = Canvas();
+        for (var i = 0; i < values.Count; i++)
+            if (values[i] is { } v)
+                svg.Append($"<rect x='{F(i * slot + slot * 0.15)}' y='{F(Y(v))}' width='{F(slot * 0.7)}' height='{F(ChartHeight - ChartPad - Y(v))}' fill='{Ink}'/>");
+        if (goal is > 0)
+            svg.Append($"<line x1='0' x2='{F(ChartWidth)}' y1='{F(Y(goal.Value))}' y2='{F(Y(goal.Value))}' stroke='#E8633F' stroke-width='1.5' stroke-dasharray='5 3'/>");
+        Framed(col, title, svg, goal is > 0 ? $"{Int(max)}  ·  kesik çizgi: hedef {Int(goal.Value)}" : Int(max), "0", from, to);
+    }
+
+    private static void HorizontalBars(ColumnDescriptor col, IEnumerable<(string Label, double Share, string Value)> bars)
+    {
+        foreach (var (label, share, value) in bars)
+            col.Item().ShowEntire().Row(row =>
             {
-                r.RelativeItem().Text($"{Num(min)} kg  ·  {Date(from)}").FontSize(7.5f).FontColor(Muted);
-                r.RelativeItem().AlignRight().Text(Date(to)).FontSize(7.5f).FontColor(Muted);
+                var s = (float)Math.Clamp(share, 0, 1);
+                row.Spacing(8);
+                row.ConstantItem(130).Text(Printable(label));
+                row.RelativeItem().AlignMiddle().Height(8).Background(Soft).Row(bar =>
+                {
+                    if (s > 0) bar.RelativeItem(s).Background(Accent);
+                    if (s < 1) bar.RelativeItem(1 - s);
+                });
+                row.ConstantItem(150).Text(value);
             });
-        });
     }
 
     // ---- Biçim ----
@@ -456,7 +431,6 @@ public static class ReportPdf
         .Select(r => r.ToString())).Trim();
 
     private static string Date(DateTime d) => d.ToString("d MMM yyyy", Tr);
-    private static string DateWithWeekday(DateTime d) => d.ToString("d MMM yyyy dddd", Tr);
     private static string Num(double v) => v.ToString("#,0.#", Tr);
     private static string Int(double v) => Math.Round(v, MidpointRounding.AwayFromZero).ToString("#,0", Tr);
     private static string Unit(double? v, string unit) => v is null ? "—" : $"{Num(v.Value)} {unit}";
@@ -467,27 +441,4 @@ public static class ReportPdf
         var r = Math.Round(v, 1);
         return $"{(r > 0 ? "+" : r < 0 ? "−" : "")}{Num(Math.Abs(r))} {unit}".TrimEnd();
     }
-
-    private static string MealName(MealType t) => t switch
-    {
-        MealType.Breakfast => "Kahvaltı",
-        MealType.Lunch => "Öğle",
-        MealType.Dinner => "Akşam",
-        _ => "Ara öğün",
-    };
-
-    private static string ContextName(string? c) => c switch
-    {
-        "pre-workout" => "Antrenman öncesi",
-        "post-workout" => "Antrenman sonrası",
-        _ => "Genel",
-    };
-
-    private static string NoteName(string c) => c switch
-    {
-        "injury" => "Sakatlık",
-        "preference" => "Tercih",
-        "goal" => "Hedef",
-        _ => "Bilgi",
-    };
 }

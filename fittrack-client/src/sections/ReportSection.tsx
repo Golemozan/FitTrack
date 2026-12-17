@@ -40,7 +40,7 @@ export default function ReportSection() {
     <div>
       <h2 className="pr-12 font-display text-2xl font-semibold">Sonuç raporu</h2>
       <p className="mt-2 text-sm leading-6 text-neutral-400">
-        Kilo ve ölçüler, her öğün, her set, durum kayıtları, alışkanlıklar ve koç notları tek PDF'te.
+        Kilo, ölçü, beslenme, antrenman, durum ve alışkanlık: dönemin ortalamaları ve grafikleri tek PDF'te.
       </p>
 
       <div className="mt-5 overflow-x-auto">

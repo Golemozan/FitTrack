@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FitTrack.API.Services;
 
 /// <summary>
-/// Sonuç raporunun ham verisi: seçilen dönemde kullanıcının girdiği her kayıt. Sorguların tamamı
+/// Sonuç raporunun ham verisi: seçilen dönemin kayıtları. Sorguların tamamı
 /// <see cref="AppDbContext"/>'in sahiplik filtresinden geçer — rapor yalnız isteği yapanın verisini görür.
 /// </summary>
 public sealed record ReportData(
@@ -21,9 +21,7 @@ public sealed record ReportData(
     List<WorkoutSession> Sessions,
     List<CheckIn> CheckIns,
     List<Habit> Habits,
-    List<HabitLog> HabitLogs,
-    List<CoachNote> Notes,
-    List<UserAchievement> Achievements)
+    List<HabitLog> HabitLogs)
 {
     public static async Task<ReportData> LoadAsync(AppDbContext db, Guid userId, int days, CancellationToken ct)
     {
@@ -62,10 +60,6 @@ public sealed record ReportData(
             sessions,
             await db.CheckIns.AsNoTracking().Where(c => c.LoggedAt >= from && c.LoggedAt < end).OrderBy(c => c.LoggedAt).ToListAsync(ct),
             habits,
-            habitLogs,
-            await db.CoachNotes.AsNoTracking().OrderBy(n => n.CreatedAt).ToListAsync(ct),
-            await db.UserAchievements.AsNoTracking()
-                .Where(a => a.Tier > 0 && a.UnlockedAt >= from && a.UnlockedAt < end)
-                .OrderBy(a => a.UnlockedAt).ToListAsync(ct));
+            habitLogs);
     }
 }
