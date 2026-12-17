@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarRange, CheckCheck, ChevronRight, Clock3, HeartPulse, KeyRound, LogOut, Moon, Scale, Target } from "lucide-react";
+import { CalendarRange, CheckCheck, ChevronRight, Clock3, FileText, HeartPulse, KeyRound, LogOut, Moon, Scale, Target } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { checkinApi } from "../api/coach";
 import { Skeleton } from "../components/ui";
@@ -40,6 +40,7 @@ export default function ProfilePage() {
       <section className="overflow-hidden rounded-[var(--radius-panel)] border border-hair bg-panel shadow-card" aria-label="Ayarlar">
         <ul className="divide-y divide-hair">
           <Row icon={CalendarRange} tone="bg-accent text-accentink" label="Haftalık özet" hint="Son 7 gün, geçen haftayla karşılaştırma" onClick={() => open("weekly")} />
+          <Row icon={FileText} tone="bg-move text-navy" label="Sonuç raporu (PDF)" hint="Bütün kayıtların, indir ya da paylaş" onClick={() => open("report")} />
           <Row icon={CheckCheck} tone="bg-flow text-navy" label="Alışkanlıklar" hint="Su, takviye, adım…" onClick={() => open("habits")} />
           <Row icon={Scale} tone="bg-flow text-navy" label="Vücut takibi" hint="Boy, kilo, bel ve diğer ölçüler" onClick={() => open("weight")} />
           <Row icon={HeartPulse} tone="bg-lav text-navy" label="Durum geçmişi" hint="Ruh hali, enerji, açlık" onClick={() => open("checkin")} />

@@ -14,6 +14,7 @@ import AccountSection from "../sections/AccountSection";
 import CheckInSection from "../sections/CheckInSection";
 import GoalsSection from "../sections/GoalsSection";
 import BodySection from "../sections/BodySection";
+import ReportSection from "../sections/ReportSection";
 import { useSession } from "../hooks/useSession";
 
 /* ────────────────────────────────────────────────────────────────
@@ -24,7 +25,7 @@ import { useSession } from "../hooks/useSession";
    değil — bulunduğun yerin üstüne açılır, kapatınca kaldığın yere dönersin.
    ──────────────────────────────────────────────────────────────── */
 
-export type SheetName = "weight" | "checkin" | "goals" | "account" | "coach" | "history" | "habits" | "weekly" | "achievements";
+export type SheetName = "weight" | "checkin" | "goals" | "account" | "coach" | "history" | "habits" | "weekly" | "achievements" | "report";
 
 const SheetContext = createContext<{ open: (s: SheetName) => void } | null>(null);
 
@@ -143,6 +144,7 @@ export default function AppShell() {
       <Overlay open={sheet === "habits"} onClose={close}><ErrorBoundary label="Alışkanlıklar"><HabitEditor /></ErrorBoundary></Overlay>
       <Overlay open={sheet === "weekly"} onClose={close}><ErrorBoundary label="Haftalık özet"><WeeklySummary /></ErrorBoundary></Overlay>
       <Overlay open={sheet === "achievements"} onClose={close}><ErrorBoundary label="Başarımlar"><AchievementsSheet /></ErrorBoundary></Overlay>
+      <Overlay open={sheet === "report"} onClose={close}><ErrorBoundary label="Rapor"><ReportSection /></ErrorBoundary></Overlay>
       <ErrorBoundary label="Kutlama"><AchievementCelebration /></ErrorBoundary>
       <Overlay open={sheet === "coach"} onClose={close}>
         <ErrorBoundary label="Koç">

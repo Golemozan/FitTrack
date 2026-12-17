@@ -46,6 +46,7 @@ public static class RateLimits
 {
     public const string Auth = "auth";
     public const string Coach = "coach";
+    public const string Report = "report";
     public const string Sensitive = "sensitive";
     /// <summary>Hesap silme: parola değiştirmeyle aynı kovayı paylaşmasın, biri ötekini kilitlemesin.</summary>
     public const string Destructive = "destructive";

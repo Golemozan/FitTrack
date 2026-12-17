@@ -136,6 +136,10 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(RateLimits.Coach, ctx => RateLimitPartition.GetFixedWindowLimiter(UserOrIp(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = Limit("Coach", 20), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
+    // PDF raporu işlemci harcar: kullanıcı başına 10 dakikada 10.
+    o.AddPolicy(RateLimits.Report, ctx => RateLimitPartition.GetFixedWindowLimiter(UserOrIp(ctx),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = Limit("Report", 10), Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
+
     // Parola doğrulayan / anahtar sınayan uçlar: kullanıcı başına 10 dakikada 10.
     o.AddPolicy(RateLimits.Sensitive, ctx => RateLimitPartition.GetFixedWindowLimiter(UserOrIp(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = Limit("Sensitive", 10), Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));

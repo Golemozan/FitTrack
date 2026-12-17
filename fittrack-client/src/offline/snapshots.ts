@@ -5,11 +5,11 @@ import { getItem, keysWith, removeItem, setItem } from "./storage";
    Son başarılı GET cevapları. Sunucuya ulaşılamayınca uygulama bunlarla açılır.
 
    "Bugün" anlamı taşıyan cevap yalnız aynı gün kullanılır: dünün kalorisi bugünün diye görünmesin.
-   Koç ve hesap uçları hiç saklanmaz; başarımlar da: eski kopya "yeni başarım" kutlamasını her açılışta tekrarlardı. Oturum değişince (çıkış, 401, hesap silme) hepsi silinir.
+   Koç, hesap ve rapor uçları hiç saklanmaz; başarımlar da: eski kopya "yeni başarım" kutlamasını her açılışta tekrarlardı. Oturum değişince (çıkış, 401, hesap silme) hepsi silinir.
    ──────────────────────────────────────────────────────────────── */
 
 const PREFIX = "fittrack:snap:";
-const NEVER = /^\/(coach|account|achievements)\b/;
+const NEVER = /^\/(coach|account|achievements|report)\b/;
 const TIMELESS = /^\/(auth\/me|workout\/(sessions|templates|exercise))/;
 
 export const SESSION_URL = "/auth/me";

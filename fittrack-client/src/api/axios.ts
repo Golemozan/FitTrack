@@ -48,8 +48,8 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
     const { method, url = "", params } = error.config ?? {};
-    // Koç cevabı dakikalar sürebilir; onun zaman aşımı "bağlantı yok" demek değil.
-    if (!url.startsWith("/coach")) markReachable(false);
+    // Koç cevabı ve PDF raporu uzun sürebilir; onların zaman aşımı "bağlantı yok" demek değil.
+    if (!url.startsWith("/coach") && !url.startsWith("/report")) markReachable(false);
     const data = method === "get" ? readSnapshot(snapshotKey(url, params)) : undefined;
     if (data === undefined) return Promise.reject(error);
     return { data, status: 200, statusText: "cihazdaki kopya", headers: {}, config: error.config! } satisfies AxiosResponse;
