@@ -16,12 +16,16 @@ public sealed record MonthlyNutrition(
     List<MonthlyNutrition.DayTotal> Days,
     List<MonthlyNutrition.Food> TopFoods,
     List<MonthlyNutrition.MealShare> Meals,
-    MonthlyNutrition.WaterStats? Water)
+    MonthlyNutrition.WaterStats? Water,
+    List<MonthlyNutrition.Entry> Entries)
 {
     public const int Window = 30;
     public const int TopFoodCount = 10;
 
     public sealed record DayTotal(DateTime Date, double Calories, double Protein, double Carbs, double Fat);
+
+    /// <summary>Pencerede yenen her kayıt: gün, öğün sırası (kahvaltı → ara öğün), sonra saat sırasıyla.</summary>
+    public sealed record Entry(DateTime Date, MealType Type, string Food, double Grams, double Calories, double Protein, double Carbs, double Fat);
 
     /// <summary>Times: kaç kez kaydedildiği; Grams ve Calories dönem toplamı.</summary>
     public sealed record Food(string Name, int Times, double Grams, double Calories);
@@ -91,6 +95,11 @@ public sealed record MonthlyNutrition(
                 waterStats = new WaterStats(counts.Average() * ml / 1000.0, counts.Count, counts.Count(c => c >= water.Target), water.Target * ml / 1000.0);
         }
 
-        return new MonthlyNutrition(from, to, Window, days, foods, mealShares, waterStats);
+        var entries = inWindow
+            .OrderBy(x => x.Day).ThenBy(x => x.Meal.MealType).ThenBy(x => x.Meal.LoggedAt)
+            .Select(x => new Entry(x.Day, x.Meal.MealType, x.Meal.FoodName.Trim(), x.Meal.Grams, x.Meal.Calories, x.Meal.Protein, x.Meal.Carbs, x.Meal.Fat))
+            .ToList();
+
+        return new MonthlyNutrition(from, to, Window, days, foods, mealShares, waterStats, entries);
     }
 }

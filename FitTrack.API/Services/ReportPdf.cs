@@ -264,6 +264,58 @@ public static class ReportPdf
             Stats(col,
                 ("Su, günlük ortalama", $"{Num(w.LitersPerDay)} L", $"{w.LoggedDays} gün kayıtlı"),
                 ("Su hedefi", $"{Num(w.GoalLiters)} L", $"ulaşılan gün {w.GoalDays} / {w.LoggedDays}"));
+
+        EatenLog(col, m);
+    }
+
+    /// <summary>
+    /// Son 30 günde yenenlerin tamamı (Ozan, 2026-12-19: "son 1 ayda ne yediysem onların gözükmesini istiyorum").
+    /// Gün başlığında o günün toplamı, altında her kayıt bir satır. Sütun başlığı her sayfada yinelenir.
+    /// </summary>
+    private static void EatenLog(ColumnDescriptor col, MonthlyNutrition m)
+    {
+        Sub(col, $"Son 30 günde yediklerin ({m.Entries.Count} kayıt, {m.LoggedDays} gün)");
+        var totals = m.Days.ToDictionary(x => x.Date);
+
+        void Columns(TableColumnsDefinitionDescriptor c)
+        {
+            c.ConstantColumn(56); c.RelativeColumn(); c.ConstantColumn(50); c.ConstantColumn(50);
+            c.ConstantColumn(40); c.ConstantColumn(40); c.ConstantColumn(40);
+        }
+        IContainer Cell(IContainer cell, int i) => i >= 2 ? cell.AlignRight() : cell; // öğün, besin sola; sayılar sağa
+
+        col.Item().Table(table =>
+        {
+            table.ColumnsDefinition(Columns);
+            var titles = new[] { "Öğün", "Besin", "Miktar", "Kalori", "Protein", "Karb.", "Yağ" };
+            for (var i = 0; i < titles.Length; i++)
+                Cell(table.Cell().Background(Soft).PaddingVertical(3).PaddingHorizontal(3), i).Text(titles[i]).FontSize(7.5f).Bold();
+        });
+
+        // Her gün ayrı tablo: gün başlığı tablo başlığıdır, gün sayfa arasında bölünürse yeni sayfada yinelenir.
+        foreach (var day in m.Entries.GroupBy(e => e.Date))
+        {
+            var t = totals[day.Key];
+            col.Item().EnsureSpace(50).Table(table =>
+            {
+                table.ColumnsDefinition(Columns);
+                table.Header(h => h.Cell().ColumnSpan(7).PaddingTop(4).BorderBottom(1).BorderColor(Ink).PaddingBottom(2).Row(r =>
+                {
+                    r.RelativeItem().Text(day.Key.ToString("d MMMM yyyy, dddd", Tr)).Bold();
+                    r.AutoItem().Text($"{Int(t.Calories)} kcal  ·  P {Int(t.Protein)} g  ·  K {Int(t.Carbs)} g  ·  Y {Int(t.Fat)} g").FontColor(Muted);
+                }));
+                MealType? last = null;
+                foreach (var e in day)
+                {
+                    // Öğün adı yalnız öğünün ilk satırında: aynı kelime alt alta tekrar etmez.
+                    var cells = new[] { e.Type == last ? "" : MealName(e.Type), Printable(e.Food), Grams(e.Grams), Int(e.Calories), Num(e.Protein), Num(e.Carbs), Num(e.Fat) };
+                    last = e.Type;
+                    for (var i = 0; i < cells.Length; i++)
+                        Cell(table.Cell().BorderBottom(0.5f).BorderColor(Line).PaddingVertical(2).PaddingHorizontal(3), i)
+                            .Text(cells[i]).FontColor(i == 0 ? Muted : Ink);
+                }
+            });
+        }
     }
 
     /// <summary>Ortalamanın hedefe oranı: "%92 (−12)". Hedef yoksa "—".</summary>

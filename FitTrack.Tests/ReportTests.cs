@@ -153,6 +153,27 @@ public class MonthlyNutritionTests
     }
 
     [Fact]
+    public void Eaten_log_lists_every_entry_by_day_then_meal_then_time()
+    {
+        var late = Meal("Kahve ", 1, type: MealType.Breakfast);
+        late.LoggedAt = late.LoggedAt.AddHours(-3); // aynı kahvaltıda simitten önce
+        var m = MonthlyNutrition.Build(new[]
+        {
+            Meal("Tavuk", 1, grams: 200, type: MealType.Dinner),
+            Meal("Simit", 1, type: MealType.Breakfast),
+            late,
+            Meal("Elma", 0, grams: 150, kcal: 80, p: 0.4, c: 21, f: 0.3, type: MealType.Snack),
+            Meal("Eski", 31),
+        }, Today);
+
+        Assert.Equal(4, m.Entries.Count); // 31 gün önceki kayıt dışarıda
+        Assert.Equal(new[] { "Kahve", "Simit", "Tavuk", "Elma" }, m.Entries.Select(e => e.Food));
+        Assert.Equal(new[] { Today.AddDays(-1), Today.AddDays(-1), Today.AddDays(-1), Today }, m.Entries.Select(e => e.Date));
+        var apple = m.Entries[^1];
+        Assert.Equal((MealType.Snack, 150.0, 80.0, 0.4, 21.0, 0.3), (apple.Type, apple.Grams, apple.Calories, apple.Protein, apple.Carbs, apple.Fat));
+    }
+
+    [Fact]
     public void Water_averages_only_logged_days()
     {
         var water = new Habit { Id = Guid.NewGuid(), Icon = "water", Target = 8, AmountMl = 250 };
