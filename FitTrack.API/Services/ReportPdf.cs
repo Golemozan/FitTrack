@@ -56,6 +56,7 @@ public static class ReportPdf
             Summary(col, d);
             Body(col, d);
             Nutrition(col, d);
+            LastMonth(col, d.LastMonth, d.Goals);
             Workouts(col, d);
             CheckIns(col, d);
             Habits(col, d);
@@ -156,6 +157,10 @@ public static class ReportPdf
 
     private static void Nutrition(ColumnDescriptor col, ReportData d)
     {
+        var total = (d.To - d.From).Days + 1;
+        // 30 günlük raporda dönem ile "Son 30 gün beslenme" aynı günler: bölüm iki kez basılmaz.
+        if (total == MonthlyNutrition.Window) return;
+
         Heading(col, "Beslenme");
         var days = MealDays(d);
         if (days.Count == 0)
@@ -165,7 +170,18 @@ public static class ReportPdf
         }
 
         var g = d.Goals;
-        var total = (d.To - d.From).Days + 1;
+        NutritionAverages(col, d, days, total);
+
+        // Uzun dönemde gün gün çubuk okunmaz: haftalık ortalamaya geçilir. Kayıtsız gün ortalamayı düşürmez.
+        var weekly = total > 45;
+        var suffix = weekly ? "haftalık ortalama" : "gün gün";
+        BarChart(col, $"Kalori (kcal), {suffix}", Buckets(d, days.Select(x => (x.Date, x.Calories)), weekly, average: true), g?.CalorieGoal, d.From, d.To);
+        BarChart(col, $"Protein (g), {suffix}", Buckets(d, days.Select(x => (x.Date, x.Protein)), weekly, average: true), g?.ProteinGoal, d.From, d.To);
+    }
+
+    private static void NutritionAverages(ColumnDescriptor col, ReportData d, List<Day> days, int total)
+    {
+        var g = d.Goals;
         Table(col, new[] { 1f, -110f, -110f }, new[] { $"Kayıtlı {days.Count} / {total} gün", "Günlük ortalama", "Hedef" }, new[]
         {
             new[] { "Kalori (kcal)", Int(days.Average(x => x.Calories)), Goal(g?.CalorieGoal) },
@@ -174,17 +190,87 @@ public static class ReportPdf
             new[] { "Yağ (g)", Int(days.Average(x => x.Fat)), Goal(g?.FatGoal) },
         });
 
+        GoalDays(col, g, days.Select(x => (x.Calories, x.Protein)).ToList());
+    }
+
+    private static void GoalDays(ColumnDescriptor col, UserGoals? g, List<(double Calories, double Protein)> days)
+    {
         if (g is { CalorieGoal: > 0 })
             col.Item().Text($"Kalori hedefine ±%10 yakın gün: {days.Count(x => x.Calories >= g.CalorieGoal * 0.9 && x.Calories <= g.CalorieGoal * 1.1)} / {days.Count}");
         if (g is { ProteinGoal: > 0 })
             col.Item().Text($"Protein hedefinin en az %90'ına ulaşılan gün: {days.Count(x => x.Protein >= g.ProteinGoal * 0.9)} / {days.Count}");
-
-        // Uzun dönemde gün gün çubuk okunmaz: haftalık ortalamaya geçilir. Kayıtsız gün ortalamayı düşürmez.
-        var weekly = total > 45;
-        var suffix = weekly ? "haftalık ortalama" : "gün gün";
-        BarChart(col, $"Kalori (kcal), {suffix}", Buckets(d, days.Select(x => (x.Date, x.Calories)), weekly, average: true), g?.CalorieGoal, d.From, d.To);
-        BarChart(col, $"Protein (g), {suffix}", Buckets(d, days.Select(x => (x.Date, x.Protein)), weekly, average: true), g?.ProteinGoal, d.From, d.To);
     }
+
+    // ---- Son 30 gün beslenme ----
+
+    private const string ProteinColor = Ink, CarbColor = "#8E93B0", FatColor = "#9BC21F";
+
+    private static string MealName(MealType t) => t switch
+    {
+        MealType.Breakfast => "Kahvaltı",
+        MealType.Lunch => "Öğle",
+        MealType.Dinner => "Akşam",
+        _ => "Ara öğün",
+    };
+
+    private static void LastMonth(ColumnDescriptor col, MonthlyNutrition m, UserGoals? g)
+    {
+        Heading(col, "Son 30 gün beslenme");
+        col.Item().Text($"{Date(m.From)} – {Date(m.To)}  ·  {m.LoggedDays} / {m.TotalDays} gün kayıtlı. Kayıt girilmemiş günler ortalamaya katılmaz.")
+            .FontColor(Muted);
+        if (m.LoggedDays == 0)
+        {
+            Empty(col, "Son 30 günde öğün kaydı yok.");
+            return;
+        }
+
+        // Makronun kaloriye payı: protein ve karbonhidrat gramı 4, yağ 9 kcal.
+        var macroKcal = m.AvgProtein * 4 + m.AvgCarbs * 4 + m.AvgFat * 9;
+        string Share(double kcal) => macroKcal > 0 ? $"%{Int(100 * kcal / macroKcal)}" : "—";
+        Table(col, new[] { 1f, -80f, -60f, -80f, -70f },
+            new[] { "Günlük ortalama", "Ortalama", "Hedef", "Hedefe göre", "Kaloriye payı" }, new[]
+            {
+                new[] { "Kalori (kcal)", Int(m.AvgCalories), Goal(g?.CalorieGoal), VersusGoal(m.AvgCalories, g?.CalorieGoal), "—" },
+                new[] { "Protein (g)", Int(m.AvgProtein), Goal(g?.ProteinGoal), VersusGoal(m.AvgProtein, g?.ProteinGoal), Share(m.AvgProtein * 4) },
+                new[] { "Karbonhidrat (g)", Int(m.AvgCarbs), Goal(g?.CarbGoal), VersusGoal(m.AvgCarbs, g?.CarbGoal), Share(m.AvgCarbs * 4) },
+                new[] { "Yağ (g)", Int(m.AvgFat), Goal(g?.FatGoal), VersusGoal(m.AvgFat, g?.FatGoal), Share(m.AvgFat * 9) },
+            });
+        GoalDays(col, g, m.Days.Select(x => (x.Calories, x.Protein)).ToList());
+
+        var byDay = m.Days.ToDictionary(x => x.Date);
+        var stacks = Enumerable.Range(0, m.TotalDays)
+            .Select(i => byDay.TryGetValue(m.From.AddDays(i), out var x) ? new[] { x.Protein * 4, x.Carbs * 4, x.Fat * 9 } : null)
+            .ToList();
+        StackedBarChart(col, "Makrolardan gelen kalori (kcal), gün gün", stacks,
+            new[] { ("Protein", ProteinColor), ("Karbonhidrat", CarbColor), ("Yağ", FatColor) }, g?.CalorieGoal, m.From, m.To);
+        BarChart(col, "Protein (g), gün gün", Enumerable.Range(0, m.TotalDays).Select(i => byDay.TryGetValue(m.From.AddDays(i), out var x) ? x.Protein : (double?)null).ToList(), g?.ProteinGoal, m.From, m.To);
+
+        // Dört satır kısa: sayfa sonunda bölünmez.
+        col.Item().ShowEntire().Column(block =>
+        {
+            block.Spacing(8);
+            Sub(block, "Öğün dağılımı (kayıtlı gün başına kalori)");
+            HorizontalBars(block, m.Meals.Select(x => (MealName(x.Type), x.Share, $"%{Int(100 * x.Share)}  ·  {Int(x.CaloriesPerDay)} kcal")));
+        });
+
+        if (m.TopFoods.Count > 0)
+        {
+            Sub(col, $"En sık yenen {m.TopFoods.Count} besin");
+            Table(col, new[] { 1f, -60f, -80f, -80f }, new[] { "Besin", "Kaç kez", "Toplam", "Toplam kalori" },
+                m.TopFoods.Select(f => new[] { f.Name, f.Times.ToString(Tr), Grams(f.Grams), $"{Int(f.Calories)} kcal" }));
+        }
+
+        if (m.Water is { } w)
+            Stats(col,
+                ("Su, günlük ortalama", $"{Num(w.LitersPerDay)} L", $"{w.LoggedDays} gün kayıtlı"),
+                ("Su hedefi", $"{Num(w.GoalLiters)} L", $"ulaşılan gün {w.GoalDays} / {w.LoggedDays}"));
+    }
+
+    /// <summary>Ortalamanın hedefe oranı: "%92 (−12)". Hedef yoksa "—".</summary>
+    private static string VersusGoal(double avg, double? goal) =>
+        goal is > 0 ? $"%{Int(100 * avg / goal.Value)} ({Signed(Math.Round(avg - goal.Value), "")})" : "—";
+
+    private static string Grams(double g) => g >= 1000 ? $"{Num(g / 1000)} kg" : $"{Int(g)} g";
 
     // ---- Antrenman ----
 
@@ -357,10 +443,23 @@ public static class ReportPdf
         return svg;
     }
 
-    private static void Framed(ColumnDescriptor col, string title, StringBuilder svg, string top, string bottom, DateTime from, DateTime to) =>
+    private static void Framed(ColumnDescriptor col, string title, StringBuilder svg, string top, string bottom, DateTime from, DateTime to,
+        (string Label, string Color)[]? legend = null) =>
         col.Item().ShowEntire().Column(c =>
         {
             c.Item().PaddingTop(4).Text(title).FontSize(10).Bold();
+            if (legend is not null)
+                c.Item().PaddingTop(2).Row(r =>
+                {
+                    r.Spacing(10);
+                    foreach (var (label, color) in legend)
+                        r.AutoItem().Row(item =>
+                        {
+                            item.Spacing(3);
+                            item.AutoItem().AlignMiddle().Width(7).Height(7).Background(color);
+                            item.AutoItem().Text(label).FontSize(7.5f);
+                        });
+                });
             c.Item().PaddingTop(3).Text(top).FontSize(7.5f).FontColor(Muted);
             c.Item().Svg(svg.Append("</svg>").ToString());
             c.Item().Row(r =>
@@ -403,6 +502,36 @@ public static class ReportPdf
         if (goal is > 0)
             svg.Append($"<line x1='0' x2='{F(ChartWidth)}' y1='{F(Y(goal.Value))}' y2='{F(Y(goal.Value))}' stroke='#E8633F' stroke-width='1.5' stroke-dasharray='5 3'/>");
         Framed(col, title, svg, goal is > 0 ? $"{Int(max)}  ·  kesik çizgi: hedef {Int(goal.Value)}" : Int(max), "0", from, to);
+    }
+
+    /// <summary>Gün başına üst üste çubuk (alttan üste dizideki sırayla); kayıtsız gün boş kalır.</summary>
+    private static void StackedBarChart(ColumnDescriptor col, string title, List<double[]?> values, (string Label, string Color)[] parts,
+        double? goal, DateTime from, DateTime to)
+    {
+        var max = Math.Max(values.Max(v => v?.Sum() ?? 0), goal ?? 0);
+        if (max <= 0) max = 1;
+        var scale = (ChartHeight - 2 * ChartPad) / max;
+        var slot = ChartWidth / values.Count;
+
+        var svg = Canvas();
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (values[i] is not { } stack) continue;
+            var y = ChartHeight - ChartPad;
+            for (var k = 0; k < stack.Length; k++)
+            {
+                var h = Math.Max(stack[k], 0) * scale;
+                if (h <= 0) continue;
+                y -= h;
+                svg.Append($"<rect x='{F(i * slot + slot * 0.15)}' y='{F(y)}' width='{F(slot * 0.7)}' height='{F(h)}' fill='{parts[k].Color}'/>");
+            }
+        }
+        if (goal is > 0)
+        {
+            var gy = ChartHeight - ChartPad - goal.Value * scale;
+            svg.Append($"<line x1='0' x2='{F(ChartWidth)}' y1='{F(gy)}' y2='{F(gy)}' stroke='#E8633F' stroke-width='1.5' stroke-dasharray='5 3'/>");
+        }
+        Framed(col, title, svg, goal is > 0 ? $"{Int(max)}  ·  kesik çizgi: kalori hedefi {Int(goal.Value)}" : Int(max), "0", from, to, parts);
     }
 
     private static void HorizontalBars(ColumnDescriptor col, IEnumerable<(string Label, double Share, string Value)> bars)

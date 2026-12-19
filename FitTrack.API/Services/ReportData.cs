@@ -21,7 +21,8 @@ public sealed record ReportData(
     List<WorkoutSession> Sessions,
     List<CheckIn> CheckIns,
     List<Habit> Habits,
-    List<HabitLog> HabitLogs)
+    List<HabitLog> HabitLogs,
+    MonthlyNutrition LastMonth)
 {
     public static async Task<ReportData> LoadAsync(AppDbContext db, Guid userId, int days, CancellationToken ct)
     {
@@ -50,6 +51,13 @@ public sealed record ReportData(
         // Arşivlenmiş alışkanlık yalnız bu dönemde kaydı varsa rapora girer.
         habits = habits.Where(h => !h.IsArchived || habitLogs.Any(l => l.HabitId == h.Id && l.Count > 0)).ToList();
 
+        // Son 30 gün beslenme, seçilen dönemden bağımsız: 7 günlük raporda da ay basılır.
+        var monthFrom = now.Date.AddDays(-MonthlyNutrition.Window + 1);
+        var monthMeals = await db.MealEntries.AsNoTracking().Where(m => m.LoggedAt >= monthFrom && m.LoggedAt < end).ToListAsync(ct);
+        var water = habits.FirstOrDefault(h => h.Icon == "water" && !h.IsArchived);
+        var waterLogs = water is null ? new List<HabitLog>()
+            : await db.HabitLogs.AsNoTracking().Where(l => l.HabitId == water.Id && l.Day >= monthFrom && l.Day < end).ToListAsync(ct);
+
         return new ReportData(
             name, from, now.Date, now,
             await db.Profiles.AsNoTracking().FirstOrDefaultAsync(ct),
@@ -60,6 +68,7 @@ public sealed record ReportData(
             sessions,
             await db.CheckIns.AsNoTracking().Where(c => c.LoggedAt >= from && c.LoggedAt < end).OrderBy(c => c.LoggedAt).ToListAsync(ct),
             habits,
-            habitLogs);
+            habitLogs,
+            MonthlyNutrition.Build(monthMeals, now.Date, water, waterLogs));
     }
 }
